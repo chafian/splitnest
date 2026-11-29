@@ -557,7 +557,10 @@ async function main() {
       // ConPTY repaints full-screen programs itself, so xterm may not see an
       // alternate-screen switch; check what is rendered instead.
       await typeIn(page, wsl, 'top -d 1');
-      await waitText(page, wsl, /load average/, 15_000);
+      // Both fit this narrow pane (about 50 columns; top leaves the last one empty). Not "load
+      // average": top cuts its first line at the edge, and once WSL has been up for a day
+      // ("up 1 day, ") those words no longer fit.
+      await waitText(page, wsl, /^top - \d\d:\d\d:\d\d up [\s\S]*^\s*PID USER\b/m, 15_000);
       await page.waitForTimeout(1200);
       const view = await inspect(page, wsl, 60);
       await shot(page, '03-wsl-top.png');
