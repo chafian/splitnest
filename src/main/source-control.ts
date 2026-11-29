@@ -212,7 +212,7 @@ export class SourceControlService {
       const entry = s.unstaged.find((f) => f.path === file);
       if (!entry || entry.kind === 'conflicted') return 'NOT_CHANGED';
       if (typeof confirmedKey !== 'string' || confirmedKey !== (await this.discardKey(git, s.top, entry))) return 'STALE';
-      return entry.kind === 'untracked' ? git.run(s.top, ['clean', '-f', '-q', '--', lit(entry.path)]) : git.run(s.top, ['checkout', '-q', '--', lit(entry.path)]);
+      return entry.kind === 'untracked' ? git.run(s.top, ['clean', '-f', '-q', '--', lit(entry.path)]) : git.run(s.top, ['checkout', '-q', '--', lit(entry.path)], { transports: true });
     });
   }
 
@@ -261,10 +261,10 @@ export class SourceControlService {
       root,
       async (git, s) => {
         if (!s.branch) return 'DETACHED';
-        if (s.upstream) return git.run(s.top, ['push', '--quiet'], { timeoutMs: SC_WRITE_TIMEOUT_MS });
+        if (s.upstream) return git.run(s.top, ['push', '--quiet'], { timeoutMs: SC_WRITE_TIMEOUT_MS, transports: true });
         const t = setUpstream as Partial<ScPushTarget> | undefined;
         if (!t || t.branch !== s.branch || t.remote !== (await this.defaultRemote(git, s.top, s.branch))) return 'NO_UPSTREAM';
-        return git.run(s.top, ['push', '--quiet', '-u', '--', t.remote!, `refs/heads/${s.branch}:refs/heads/${s.branch}`], { timeoutMs: SC_WRITE_TIMEOUT_MS });
+        return git.run(s.top, ['push', '--quiet', '-u', '--', t.remote!, `refs/heads/${s.branch}:refs/heads/${s.branch}`], { timeoutMs: SC_WRITE_TIMEOUT_MS, transports: true });
       },
       'PUSH_FAILED',
     );
@@ -278,7 +278,7 @@ export class SourceControlService {
         if (!s.branch) return 'DETACHED';
         if (!s.upstream) return 'NO_UPSTREAM';
         if (s.operation) return 'OPERATION_IN_PROGRESS';
-        const r = await git.run(s.top, ['pull', '--quiet', '--ff-only', '--no-rebase'], { timeoutMs: SC_WRITE_TIMEOUT_MS });
+        const r = await git.run(s.top, ['pull', '--quiet', '--ff-only', '--no-rebase'], { timeoutMs: SC_WRITE_TIMEOUT_MS, transports: true });
         if (r && r.code !== 0 && /not possible to fast-forward|diverg/i.test(r.stderr)) return 'PULL_DIVERGED';
         return r;
       },

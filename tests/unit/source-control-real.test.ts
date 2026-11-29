@@ -12,7 +12,7 @@ import { fileExists, findOnPath } from '../../src/main/shells';
 import { gitDetail, parsePorcelainV2, SourceControlService } from '../../src/main/source-control';
 
 const git = await findOnPath('git.exe', process.env, fileExists);
-const env = gitEnv(process.env);
+const env = gitEnv(process.env, { transports: true });
 const runner = createWindowsGitRunner({ run: runFile, findGit: async () => git, env: process.env, home: os.homedir() });
 const sc = new SourceControlService({ git: runner });
 const work = realpathSync.native(mkdtempSync(path.join(os.tmpdir(), 'tw-sc-')));

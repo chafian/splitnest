@@ -2,6 +2,13 @@
 
 All notable changes to SplitNest. Release notes on GitHub are taken from the section for each version.
 
+## 0.5.1 (2026-11-29)
+
+Security fixes for opening projects you don't trust. Please update.
+
+- **Safer Git checks**: more protection when SplitNest checks a project with Git: in the sidebar, Source Control and agent tasks, in Windows and WSL. Keep Git up to date too: some of the protection needs Git 2.38 or newer.
+- **Still be careful**: don't open projects from people you don't trust, such as a downloaded ZIP that contains a `.git` folder. These fixes don't cover every risk, and more protection is planned.
+
 ## 0.5.0 (2026-11-18)
 
 See what each agent session costs: context, tokens, working time and API-equivalent cost for Claude Code, Codex and Gemini CLI, right in the pane.

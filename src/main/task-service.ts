@@ -22,7 +22,7 @@ import { access, lstat, open, readdir, readFile, realpath, rmdir } from 'node:fs
 import path from 'node:path';
 import { FILTER_KEYS, isWslRoot, repositoryFilterKeys } from './git-status';
 import { parseWslUnc } from './git-worktree';
-import type { GitResult, GitRunner } from './git-runner';
+import type { GitResult, GitRunner, GitRunOptions } from './git-runner';
 import {
   fromGitPath,
   isSafeRelative,
@@ -162,7 +162,7 @@ export class TaskService {
       if (!picked.ok) return picked;
       const { branch, worktreePath } = picked.names;
       const { repoRoot, baseCommit } = repo.base;
-      const add = await this.run(repoRoot, ['worktree', 'add', '-b', branch, this.gitPath(repoRoot, worktreePath), baseCommit], { timeoutMs: ADD_TIMEOUT_MS });
+      const add = await this.run(repoRoot, ['worktree', 'add', '-b', branch, this.gitPath(repoRoot, worktreePath), baseCommit], { timeoutMs: ADD_TIMEOUT_MS, transports: true });
       const list = await this.list(repoRoot);
       const entry = list?.find((e) => samePath(e.path, worktreePath)) ?? null;
       if (add === null || add.code !== 0) {
@@ -258,15 +258,18 @@ export class TaskService {
     const [names, nums, dirty, others] = await Promise.all([
       this.read(cwd, [...diff, '--name-status', mergeBase]),
       this.read(cwd, [...diff, '--numstat', mergeBase]),
-      this.read(cwd, [...diff, '--name-only', 'HEAD']),
+      // Not --name-only: it lists files whose time changed but not their content (SAFE_SETTINGS).
+      this.read(cwd, [...diff, '--numstat', 'HEAD']),
       this.read(cwd, ['ls-files', '--others', '--exclude-standard', '--full-name', '-z']),
     ]);
     for (const r of [names, nums, dirty, others]) if (r === null || r.code !== 0) return gitFailure(r);
     const counts = parseNumstat(nums!.stdout);
-    const uncommitted = new Set(parsePaths(dirty!.stdout));
+    const uncommitted = new Set(parseNumstat(dirty!.stdout).keys());
     const files: TaskChange[] = [];
     let unlisted = 0;
     for (const n of parseNameStatus(names!.stdout)) {
+      // Only its time changed: --name-status lists it, --numstat doesn't. A cut-off list proves nothing.
+      if (n.status === 'M' && !nums!.overflow && !counts.has(n.path)) continue;
       if (!isSafeRelative(n.path) || (n.oldPath !== undefined && !isSafeRelative(n.oldPath))) {
         unlisted++;
         continue;
@@ -554,7 +557,7 @@ export class TaskService {
       if (await this.trackedChanges(folder)) return fail('BASE_DIRTY');
       const before = await this.refId(folder, task.baseBranch);
       if (!before) return fail('BASE_NOT_CHECKED_OUT');
-      const r = await this.run(folder, ['merge', '--no-edit', '--no-stat', `refs/heads/${task.branch}`], { timeoutMs: MERGE_TIMEOUT_MS });
+      const r = await this.run(folder, ['merge', '--no-edit', '--no-stat', `refs/heads/${task.branch}`], { timeoutMs: MERGE_TIMEOUT_MS, transports: true });
       if (r !== null && r.code === 0 && !r.timedOut) {
         const after = await this.refId(folder, task.baseBranch);
         return after ? { ok: true, result: { outcome: 'merged', commit: after } } : fail('GIT_FAILED');
@@ -564,7 +567,7 @@ export class TaskService {
       // Unknown (Git couldn't list them): still undone and verified below, reported as a failed merge.
       const conflicts = (await this.unmergedOrNull(folder)) ?? [];
       if (await this.operationInProgress(folder)) {
-        const abort = await this.run(folder, ['merge', '--abort'], { timeoutMs: MERGE_TIMEOUT_MS });
+        const abort = await this.run(folder, ['merge', '--abort'], { timeoutMs: MERGE_TIMEOUT_MS, transports: true });
         if (abort === null || abort.code !== 0) return fail('MERGE_NOT_UNDONE');
       }
       const now = await this.refId(folder, task.baseBranch);
@@ -585,7 +588,7 @@ export class TaskService {
       if (await this.trackedChanges(task.worktreePath)) return fail('TASK_UNCOMMITTED');
       if (!(await this.refId(task.repoRoot, task.baseBranch))) return fail('BASE_NOT_CHECKED_OUT');
       const before = await this.refId(task.repoRoot, task.branch);
-      const r = await this.run(task.worktreePath, ['merge', '--no-edit', '--no-stat', `refs/heads/${task.baseBranch}`], { timeoutMs: MERGE_TIMEOUT_MS });
+      const r = await this.run(task.worktreePath, ['merge', '--no-edit', '--no-stat', `refs/heads/${task.baseBranch}`], { timeoutMs: MERGE_TIMEOUT_MS, transports: true });
       if (r === null) return fail('GIT_NOT_FOUND');
       if (r.code === 0 && !r.timedOut) {
         const after = await this.refId(task.repoRoot, task.branch);
@@ -596,7 +599,7 @@ export class TaskService {
       if (conflicts === null) return fail('GIT_FAILED');
       if (conflicts.length > 0) return { ok: true, result: { outcome: 'conflicts', conflicts } };
       // Stopped another way: undo it in the task folder too.
-      if (await this.operationInProgress(task.worktreePath)) await this.run(task.worktreePath, ['merge', '--abort']);
+      if (await this.operationInProgress(task.worktreePath)) await this.run(task.worktreePath, ['merge', '--abort'], { transports: true });
       return fail(r.timedOut ? 'TIMEOUT' : 'MERGE_FAILED');
     });
   }
@@ -736,7 +739,7 @@ export class TaskService {
   }
 
   /** Runs Git for `cwd` with the Git of that folder (null: none, or not installed). */
-  private run(cwd: string, args: string[], options?: { timeoutMs?: number }): Promise<GitResult | null> {
+  private run(cwd: string, args: string[], options?: GitRunOptions): Promise<GitResult | null> {
     const git = this.gitFor(cwd);
     return git ? git.run(cwd, args, options) : Promise.resolve(null);
   }

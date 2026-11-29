@@ -35,6 +35,7 @@
 // Workspaces whose folder is inside WSL (\\wsl$\..., \\wsl.localhost\...) are skipped in this
 // version: Windows Git over that share is slow and usually refuses those repositories as owned by
 // another user. A workspace on a Windows drive is checked whatever its terminals run, WSL included.
+import { randomBytes } from 'node:crypto';
 import type { GitStatus } from '../shared/types';
 import type { Runner } from './exec';
 
@@ -98,9 +99,25 @@ export function parseShortstat(stdout: string): { added: number; removed: number
 /** Variables that would point Git somewhere else than the workspace folder; never passed on. */
 const REDIRECTING = ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_OBJECT_DIRECTORY', 'GIT_ALTERNATE_OBJECT_DIRECTORIES', 'GIT_NAMESPACE', 'GIT_COMMON_DIR', 'GIT_EXTERNAL_DIFF', 'GIT_PAGER'];
 
-export function gitEnv(base: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+/** Git can’t reach any remote with these. The name is random, new each time the app starts. */
+export const NO_TRANSPORT: { readonly GIT_ALLOW_PROTOCOL: string; readonly GIT_NO_LAZY_FETCH: string } = {
+  GIT_ALLOW_PROTOCOL: `splitnest-off-${randomBytes(16).toString('hex')}`,
+  GIT_NO_LAZY_FETCH: '1',
+};
+
+/**
+ * Settings for every Git command. With diff.autoRefreshIndex off, --name-only and --name-status also
+ * list files whose time changed but not their content; --numstat, --shortstat and patches don't.
+ */
+export const SAFE_SETTINGS = ['-c', 'safe.bareRepository=explicit', '-c', 'diff.autoRefreshIndex=false'] as const;
+
+/** The environment Git runs in. Without `transports` it can't reach any remote (NO_TRANSPORT). */
+export function gitEnv(base: NodeJS.ProcessEnv, options: { transports?: boolean } = {}): NodeJS.ProcessEnv {
+  const set: Record<string, string> = options.transports ? {} : NO_TRANSPORT;
   const env: NodeJS.ProcessEnv = {};
-  for (const [k, v] of Object.entries(base)) if (!REDIRECTING.includes(k.toUpperCase())) env[k] = v;
+  // Windows variable names ignore case: one in another case must not stay beside ours.
+  for (const [k, v] of Object.entries(base)) if (!REDIRECTING.includes(k.toUpperCase()) && !(k.toUpperCase() in set)) env[k] = v;
+  Object.assign(env, set);
   // English output (parsed), no prompts, no optional locks.
   env.LC_ALL = 'C';
   env.LANGUAGE = 'C';
@@ -140,7 +157,7 @@ export function repositoryFilterKeys(stdout: string): string[] {
 
 /** Reads the Git state of `root`, or null when it is not in a repository (or Git refuses it). */
 export async function readGitStatus(run: Runner, git: string, root: string, env: NodeJS.ProcessEnv): Promise<GitStatus | null> {
-  const common = ['--no-optional-locks', '-c', 'core.fsmonitor=false', '-c', 'core.quotepath=off', '-C', root];
+  const common = ['--no-optional-locks', '-c', 'core.fsmonitor=false', '-c', 'core.quotepath=off', ...SAFE_SETTINGS, '-C', root];
   // Filter programs from the repository's own configuration: exit 0 = some, 1 = none.
   const cfg = await run(git, [...common, 'config', '--show-scope', '--includes', '--null', '--get-regexp', FILTER_KEYS], { timeoutMs: STATUS_TIMEOUT_MS, env });
   if (cfg.code !== 0 && cfg.code !== 1) return null; // not a repository, refused, or Git failed
