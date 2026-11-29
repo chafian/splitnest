@@ -25,7 +25,7 @@
 //            W WSL tab: listing and divider drags (needs a WSL distribution)
 // Exit code 1 and FAIL lines when any check fails; there are no "known failure" exceptions.
 //
-// Usage: node tests/e2e/run-resize.mjs [--renderer webgl|dom] [--scenarios ABCDEFW] [--scale 1.5] [--out f.json] [--shots dir] [--dump]
+// Usage: node tests/e2e/run-resize.mjs [--renderer webgl|dom] [--scenarios ABCDEFW] [--scale 1.5] [--background dust] [--out f.json] [--shots dir] [--dump]
 // Diagnostics: TW_DIAG_CONPTY=bundled runs the app with node-pty's bundled ConPTY instead.
 // (after `npm run package`; temp folders and an isolated user-data directory only)
 import { _electron as electron } from 'playwright-core';
@@ -45,6 +45,8 @@ const arg = (n, d) => {
 };
 const RENDERER = arg('--renderer', 'webgl');
 const SCENARIOS = arg('--scenarios', 'ABCDEFSMHW');
+/** The terminal background setting (off unless given); its specks are too dark to count as ink. */
+const BACKGROUND = arg('--background', 'none');
 const OUT = arg('--out', '');
 const SHOTS = arg('--shots', '');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -94,6 +96,13 @@ await page.waitForFunction(() => !!window.__twTest);
 await page.evaluate((dom) => window.__twTest.termOptions({ resizeLog: true, ...(dom ? { webgl: false } : {}) }), RENDERER === 'dom');
 await page.click('button:has-text("Open folder…")');
 await page.waitForSelector('[data-pane-id][data-status="running"]');
+if (BACKGROUND !== 'none') {
+  await page.keyboard.press('Control+Comma');
+  await page.click('.settings-nav__item:has-text("Appearance")');
+  await page.locator('[role="radiogroup"][aria-label="Terminal background"] [role="radio"]', { hasText: new RegExp(`^${BACKGROUND}$`, 'i') }).click();
+  await page.click('.ws-item__main');
+  await page.waitForFunction((b) => document.documentElement.dataset.terminalBackground === b, BACKGROUND);
+}
 
 const paneIds = () => page.$$eval('[data-pane-id]', (els) => els.map((e) => e.getAttribute('data-pane-id')));
 const tabOf = (p) => page.getAttribute(`[data-pane-id="${p}"]`, 'data-active-tab');

@@ -1871,6 +1871,24 @@ button.select:disabled {
   inset: 4px 2px 2px 8px;
 }
 
+/* Optional background (Settings › Appearance › Terminal background): a still, very faint layer over
+   the whole terminal area, below its overlays (z-index 10). See appearance/terminal-background.ts. */
+:root[data-terminal-background='dust'] .pane__terminal::after {
+  content: '';
+  position: absolute;
+  inset: -4px -2px -2px -8px; /* the padding around the terminal too */
+  z-index: 9;
+  pointer-events: none;
+  background: var(--terminal-overlay);
+}
+
+/* Nothing over the text for people who ask Windows for more contrast. */
+@media (prefers-contrast: more), (forced-colors: active) {
+  :root[data-terminal-background] .pane__terminal::after {
+    display: none;
+  }
+}
+
 .terminal-host {
   width: 100%;
   height: 100%;

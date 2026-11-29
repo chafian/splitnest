@@ -4,7 +4,7 @@
 // "Settings" row under the workspaces while open.
 import { Select } from '../../components/Select';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { DEFAULT_SETTINGS, LIMITS, type AppInfo, type AppSettings, type DarkThemeId, type ShellDiscovery, type ThemeMode } from '../../../shared/types';
+import { DEFAULT_SETTINGS, LIMITS, type AppInfo, type AppSettings, type DarkThemeId, type ShellDiscovery, type TerminalBackground, type ThemeMode } from '../../../shared/types';
 import { THEMES, themeById, type Theme } from '../appearance/themes';
 import { api } from '../../api';
 import { updateStatusText, type UpdateStatus } from '../../../shared/updates';
@@ -45,6 +45,11 @@ const MODES: { id: ThemeMode; label: string }[] = [
   { id: 'dark', label: 'Dark' },
   { id: 'light', label: 'Light' },
   { id: 'system', label: 'Match system' },
+];
+
+const BACKGROUNDS: { id: TerminalBackground; label: string }[] = [
+  { id: 'none', label: 'Off' },
+  { id: 'dust', label: 'Dust' },
 ];
 
 /** A small picture of the app in a theme's own colours (decorative). */
@@ -155,6 +160,28 @@ function AppearanceSection({ settings, systemDark, onChange }: Pick<Props, 'sett
             Reset to default
           </button>
         </div>
+      </section>
+      <section className="settings-group">
+        <Row
+          title="Terminal background"
+          hint="Dust adds a faint, still pattern over every terminal, in the theme's colours."
+          control={
+            <div className="segmented" role="radiogroup" aria-label="Terminal background">
+              {BACKGROUNDS.map((b) => (
+                <button
+                  key={b.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={settings.terminalBackground === b.id}
+                  className={`segmented__item${settings.terminalBackground === b.id ? ' segmented__item--on' : ''}`}
+                  onClick={() => onChange({ terminalBackground: b.id })}
+                >
+                  {b.label}
+                </button>
+              ))}
+            </div>
+          }
+        />
       </section>
     </>
   );

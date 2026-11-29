@@ -157,6 +157,8 @@ export interface AppSettings {
   themeMode: ThemeMode;
   /** The dark theme used in Dark mode and at night in Match system. */
   darkTheme: DarkThemeId;
+  /** A faint, still picture over the terminals (appearance/terminal-background.ts). Off by default. */
+  terminalBackground: TerminalBackground;
   /** Sidebar: branch and changed lines of each workspace folder that is in a Git repository. */
   showGitStatus: boolean;
   /** Sidebar: the localhost ports programs in each workspace's terminals listen on (main/ports.ts). */
@@ -244,6 +246,8 @@ export const DARK_THEME_IDS = ['graphite', 'midnight', 'ember', 'lagoon'] as con
 export type DarkThemeId = (typeof DARK_THEME_IDS)[number];
 export const THEME_MODES = ['dark', 'light', 'system'] as const;
 export type ThemeMode = (typeof THEME_MODES)[number];
+export const TERMINAL_BACKGROUNDS = ['none', 'dust'] as const;
+export type TerminalBackground = (typeof TERMINAL_BACKGROUNDS)[number];
 
 export interface PersistedState {
   schemaVersion: typeof SCHEMA_VERSION;
@@ -297,6 +301,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   compactFolders: true,
   themeMode: 'dark',
   darkTheme: 'graphite',
+  terminalBackground: 'none',
   showGitStatus: true,
   showPorts: true,
   showUsage: true,

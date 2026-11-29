@@ -2,6 +2,10 @@
 
 All notable changes to SplitNest. Release notes on GitHub are taken from the section for each version.
 
+## Unreleased
+
+- **Terminal background** (Settings › Appearance, off by default): *Dust* adds a faint, still pattern over every terminal in the theme's own colour. It applies at once to open terminals, ignores the mouse, stays faint enough to keep text readable in every theme, and is hidden when Windows asks for more contrast.
+
 ## 0.5.0 (2026-11-18)
 
 See what each agent session costs: context, tokens, working time and API-equivalent cost for Claude Code, Codex and Gemini CLI, right in the pane.

@@ -19,6 +19,7 @@ import { matchShortcut, shortcutLabel, type CommandId } from './features/command
 import { BulkStartTracker, startAll } from './features/terminal/bulk-start';
 import { registry, type PortEntry } from './features/terminal/terminal-registry';
 import { applyThemeVars, resolveTheme } from './features/appearance/themes';
+import { applyTerminalBackground } from './features/appearance/terminal-background';
 import { editors } from './features/editor/editor-registry';
 import { focusTab } from './features/terminal/tab-focus';
 import type { PaneLeaf } from '../shared/types';
@@ -352,6 +353,7 @@ export function App() {
     registry.applyTheme(theme);
     api.setWindowTheme({ background: theme.ui.bg, titleBar: theme.ui.side, symbol: theme.ui.titlebarSymbol });
   }, [theme]);
+  useLayoutEffect(() => applyTerminalBackground(state.settings.terminalBackground, theme), [state.settings.terminalBackground, theme]);
 
   // Switching workspace (sidebar, palette, shortcuts) always shows that workspace.
   useEffect(() => setView('workspace'), [state.activeWorkspaceId]);
