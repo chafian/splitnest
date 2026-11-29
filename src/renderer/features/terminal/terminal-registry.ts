@@ -44,7 +44,7 @@ export class TerminalRegistry {
   private shortcutHandler: (event: KeyboardEvent) => boolean = () => false;
   private focusHandler: (paneId: string) => void = () => undefined;
   private resumeHandler: (tabId: string, resume: AgentResume | null) => void = () => undefined;
-  private settings = { fontSize: 14, scrollback: 10_000, shortPrompt: true };
+  private settings = { fontSize: 14, scrollback: 10_000, shortPrompt: true, trackFolder: true };
   private noticeHandler: (kind: 'warning' | 'error', message: string, detail?: string) => void = () => undefined;
   private programNoticeHandler: (tabId: string, notice: ProgramNotice) => void = () => undefined;
 
@@ -158,6 +158,7 @@ export class TerminalRegistry {
         beforeStart: () => new Promise<void>((resolve) => setTimeout(resolve, 0)).then(() => flushSave()),
         onFocus: (id) => this.focusHandler(id),
         shortPrompt: () => this.settings.shortPrompt,
+        trackFolder: () => this.settings.trackFolder,
         bindSession: (sessionId, c) => this.bind(sessionId, c),
         forgetResume: () => this.resumeHandler(paneId, null),
         // The folder is filled in by the app (the workspace folder; the agent's own list opens there).
@@ -215,7 +216,7 @@ export class TerminalRegistry {
     for (const c of this.controllers.values()) c.setTheme(theme);
   }
 
-  applySettings(settings: { fontSize: number; scrollback: number; shortPrompt: boolean }): void {
+  applySettings(settings: { fontSize: number; scrollback: number; shortPrompt: boolean; trackFolder: boolean }): void {
     const fontChanged = settings.fontSize !== this.settings.fontSize;
     const scrollChanged = settings.scrollback !== this.settings.scrollback;
     this.settings = { ...settings };
@@ -290,6 +291,7 @@ if (new URLSearchParams(window.location.search).get('e2e') === '1') {
     },
     agent: (tabId: string) => registry.get(tabId)?.getSnapshot().agent ?? null,
     statusLog: (tabId: string) => registry.get(tabId)?.statusLog ?? [],
+    folder: (tabId: string) => registry.get(tabId)?.getSnapshot().folder ?? null,
     title: (tabId: string) => registry.get(tabId)?.getSnapshot().shellTitle ?? null,
     /** Diagnostics: change resize-related xterm options on every terminal (and future ones). */
     termOptions: (o: { reflowCursorLine?: boolean; windowsPtyBuild?: number; webgl?: boolean; resizeLog?: boolean }) => registry.setTestTermOptions(o),

@@ -1,5 +1,6 @@
 // Shell profile discovery and launch construction. Executables are located
 // here in the privileged backend; the renderer only ever sees profile IDs.
+import { FOLDER_TOKEN_VAR, FOLDER_TRACKING_POWERSHELL, wslFolderTracking } from './folder-tracking';
 import { lstat } from 'node:fs/promises';
 import path from 'node:path';
 import type { ShellDiscovery, ShellProfile, StartLocation } from '../shared/types';
@@ -99,6 +100,8 @@ export interface LaunchInput {
   isolateHistory?: boolean;
   /** PowerShell only: start here instead of the workspace root (checked by the resolver). */
   startPath?: string;
+  /** Report the folder at each prompt, with this token (see folder-tracking.ts). */
+  folderToken?: string;
   /** The session's PATH, with the `splitnest` command's folder added (see command-scripts.ts). */
   path?: { key: string; value: string };
 }
@@ -145,7 +148,14 @@ export function buildLaunch(input: LaunchInput): LaunchSpec {
   const { profile, executable, workspaceRoot, startIn, homeDir } = input;
   if (profile.kind === 'wsl') {
     if (!profile.distro) throw new Error('WSL profile without distribution');
-    const vars = { ...(input.shortPrompt ? SHORT_PROMPT_WSL_ENV : {}), ...(input.path ? { [input.path.key]: input.path.value } : {}) };
+    const tracking = input.folderToken ? wslFolderTracking(input.folderToken) : null;
+    const wslenv = [...(input.shortPrompt ? [SHORT_PROMPT_WSL_ENV.WSLENV] : []), ...(tracking?.wslenv ?? [])];
+    const vars: Record<string, string> = {
+      ...(input.shortPrompt ? SHORT_PROMPT_WSL_ENV : {}),
+      ...tracking?.vars,
+      ...(wslenv.length ? { WSLENV: wslenv.join(':') } : {}),
+      ...(input.path ? { [input.path.key]: input.path.value } : {}),
+    };
     const env = Object.keys(vars).length ? vars : undefined;
     if (startIn === 'home') {
       return {
@@ -166,13 +176,22 @@ export function buildLaunch(input: LaunchInput): LaunchSpec {
     };
   }
   const cwd = startIn === 'home' ? homeDir : (input.startPath ?? workspaceRoot);
-  const commands = [input.isolateHistory ? ISOLATE_HISTORY_POWERSHELL : '', input.shortPrompt ? SHORT_PROMPT_POWERSHELL : ''].filter(Boolean);
+  // Folder tracking last: it wraps the prompt the others leave.
+  const commands = [
+    input.isolateHistory ? ISOLATE_HISTORY_POWERSHELL : '',
+    input.shortPrompt ? SHORT_PROMPT_POWERSHELL : '',
+    input.folderToken ? FOLDER_TRACKING_POWERSHELL : '',
+  ].filter(Boolean);
+  const env = {
+    ...(input.folderToken ? { [FOLDER_TOKEN_VAR]: input.folderToken } : {}),
+    ...(input.path ? { [input.path.key]: input.path.value } : {}),
+  };
   const args = commands.length ? ['-NoLogo', '-NoExit', '-Command', commands.join('; ')] : ['-NoLogo'];
   return {
     file: executable,
     args,
     cwd,
     cwdLabel: startIn === 'home' ? `~ (${homeDir})` : cwd,
-    ...(input.path ? { env: { [input.path.key]: input.path.value } } : {}),
+    ...(Object.keys(env).length ? { env } : {}),
   };
 }

@@ -151,6 +151,11 @@ export interface AppSettings {
    * started after the change.
    */
   shortPromptPaths: boolean;
+  /**
+   * Shells report their folder at each prompt (main/folder-tracking.ts), for the terminal info bar.
+   * Applies to shells started after the change; off: new shells get no tracking code.
+   */
+  showInfoBar: boolean;
   /** Explorer shows chains of single-folder directories as one row (src/main/java). */
   compactFolders: boolean;
   /** Appearance: Dark (the chosen dark theme), Light (Silver Light) or follow Windows. */
@@ -298,6 +303,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   explorerWidth: LIMITS.explorerWidth.default,
   focusMode: false,
   shortPromptPaths: true,
+  showInfoBar: true,
   compactFolders: true,
   themeMode: 'dark',
   darkTheme: 'graphite',
@@ -396,6 +402,8 @@ export interface CreateSessionRequest {
   rows: number;
   /** Shorten the folder in default prompts (setting `shortPromptPaths`). */
   shortPrompt?: boolean;
+  /** The shell reports its folder (setting `showInfoBar`). */
+  trackFolder?: boolean;
   /**
    * Start in this folder instead of the workspace folder (resuming an agent where it ran). It
    * must be inside the workspace folder; PowerShell profiles only.
@@ -408,6 +416,8 @@ export type CreateSessionResult = Result<{
   /** Human-readable starting directory (not updated after `cd`). */
   cwdLabel: string;
   profileLabel: string;
+  /** With `trackFolder`: the token this session's folder reports carry (shared/folder-report.ts). */
+  folderToken?: string;
   /**
    * The console host redraws its whole screen after each resize (the system ConPTY on Windows).
    * The terminal then has to anchor its screen the way the console does (terminal-controller.ts).

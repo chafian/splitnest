@@ -8,6 +8,7 @@ import { SessionManager } from '../../src/pty-host/session-manager';
 import { installForkGuard } from '../../src/pty-host/fork-guard';
 import { ISOLATE_HISTORY_POWERSHELL } from '../../src/main/shells';
 import type { HostEvent, SpawnSpec } from '../../src/shared/pty-protocol';
+import { parseFolderReport, type ShellSide } from '../../src/shared/folder-report';
 
 const require = createRequire(import.meta.url);
 export const SYSTEM_ROOT = process.env.SystemRoot ?? 'C:\\Windows';
@@ -22,6 +23,16 @@ const ANSI = /\x1b\[[0-?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(\x07|\x1b\\)|\x1b[()][0
 // The system ConPTY renders blanks it skips over as "cursor forward" (CSI n C), e.g. the space
 // after a prompt: count them as spaces, as a terminal displays them.
 export const stripAnsi = (s: string) => s.replace(/\x1b\[(\d*)C/g, (_m, n: string) => ' '.repeat(Number(n || 1))).replace(ANSI, '');
+
+/** The valid folder reports in raw output, in order: `cwd <folder>` or `run`. */
+export function folderEvents(raw: string, token: string, side: ShellSide): string[] {
+  const out: string[] = [];
+  for (const m of raw.matchAll(/\x1b\]7717;([^\x07\x1b]*)(?:\x07|\x1b\\)/g)) {
+    const r = parseFolderReport(m[1]!, token, side);
+    if (r) out.push(r.type === 'run' ? 'run' : `cwd ${r.path}`);
+  }
+  return out;
+}
 
 export class Harness {
   readonly events: HostEvent[] = [];
@@ -41,6 +52,10 @@ export class Harness {
 
   output(sessionId: string): string {
     return stripAnsi(this.outputs.get(sessionId) ?? '');
+  }
+
+  raw(sessionId: string): string {
+    return this.outputs.get(sessionId) ?? '';
   }
 
   rawLength(sessionId: string): number {

@@ -19,7 +19,7 @@ export interface HostTransport {
   send(request: HostRequest): void;
 }
 
-export type LaunchResolver = (request: CreateSessionRequest) => Promise<Result<{ launch: LaunchSpec; profileLabel: string }>>;
+export type LaunchResolver = (request: CreateSessionRequest) => Promise<Result<{ launch: LaunchSpec; profileLabel: string; folderToken?: string }>>;
 
 /** Delivers an event to the owning renderer. Returns false when the owner no longer exists. */
 export type Deliver = (ownerId: number, event: SessionEvent) => boolean;
@@ -183,7 +183,14 @@ export class SessionBroker {
         if (linuxCwd && linuxCwd.startsWith('/')) record.linuxCwd = linuxCwd;
       }
       this.log.info(`session started (${resolved.profileLabel})`);
-      return { ok: true, sessionId, cwdLabel: resolved.launch.cwdLabel, profileLabel: resolved.profileLabel, repaintsOnResize: spawned.repaintsOnResize };
+      return {
+        ok: true,
+        sessionId,
+        cwdLabel: resolved.launch.cwdLabel,
+        profileLabel: resolved.profileLabel,
+        repaintsOnResize: spawned.repaintsOnResize,
+        ...(resolved.folderToken ? { folderToken: resolved.folderToken } : {}),
+      };
     } finally {
       this.creating.delete(paneKey);
     }

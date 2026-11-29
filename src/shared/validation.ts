@@ -197,6 +197,7 @@ export function validateSettings(value: unknown): AppSettings {
     explorerWidth: clampInt(s.explorerWidth, LIMITS.explorerWidth.min, LIMITS.explorerWidth.max, DEFAULT_SETTINGS.explorerWidth),
     focusMode: s.focusMode === true,
     shortPromptPaths: s.shortPromptPaths !== false,
+    showInfoBar: s.showInfoBar !== false,
     compactFolders: s.compactFolders !== false,
     themeMode: (THEME_MODES as readonly unknown[]).includes(s.themeMode) ? (s.themeMode as ThemeMode) : DEFAULT_SETTINGS.themeMode,
     darkTheme: (DARK_THEME_IDS as readonly unknown[]).includes(s.darkTheme) ? (s.darkTheme as DarkThemeId) : DEFAULT_SETTINGS.darkTheme,
@@ -276,6 +277,7 @@ export function validateCreateSessionRequest(value: unknown): CreateSessionReque
   if (!isInt(r.cols, 2, LIMITS.maxCols)) fail('cols is out of range');
   if (!isInt(r.rows, 1, LIMITS.maxRows)) fail('rows is out of range');
   if (r.shortPrompt !== undefined && typeof r.shortPrompt !== 'boolean') fail('shortPrompt is invalid');
+  if (r.trackFolder !== undefined && typeof r.trackFolder !== 'boolean') fail('trackFolder is invalid');
   if (r.startPath !== undefined && (!isAbsoluteWindowsPath(r.startPath) || startIn !== 'workspace-root')) fail('startPath is invalid');
   return {
     workspaceId: r.workspaceId,
@@ -285,6 +287,7 @@ export function validateCreateSessionRequest(value: unknown): CreateSessionReque
     cols: r.cols,
     rows: r.rows,
     shortPrompt: r.shortPrompt === true,
+    ...(r.trackFolder === true ? { trackFolder: true } : {}),
     ...(r.startPath !== undefined ? { startPath: r.startPath as string } : {}),
   };
 }

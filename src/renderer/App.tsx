@@ -224,8 +224,8 @@ export function App() {
   }, [loaded, state.activeWorkspaceId, state.settings.showGitStatus]);
 
   useEffect(() => {
-    registry.applySettings({ fontSize: state.settings.fontSize, scrollback: state.settings.scrollback, shortPrompt: state.settings.shortPromptPaths });
-  }, [state.settings.fontSize, state.settings.scrollback, state.settings.shortPromptPaths]);
+    registry.applySettings({ fontSize: state.settings.fontSize, scrollback: state.settings.scrollback, shortPrompt: state.settings.shortPromptPaths, trackFolder: state.settings.showInfoBar });
+  }, [state.settings.fontSize, state.settings.scrollback, state.settings.shortPromptPaths, state.settings.showInfoBar]);
 
   // A maximised pane that closed or lost focus ends for good (refocusing it later must not re-maximise it).
   useEffect(() => {

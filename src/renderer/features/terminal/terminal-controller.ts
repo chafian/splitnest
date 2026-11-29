@@ -8,6 +8,7 @@ import { SearchAddon } from '@xterm/addon-search';
 import { Unicode11Addon } from '@xterm/addon-unicode11';
 import { WebLinksAddon } from '@xterm/addon-web-links';
 import { WebglAddon } from '@xterm/addon-webgl';
+import { applyFolderReport, FOLDER_OSC, parseFolderReport, type ShellFolder } from '../../../shared/folder-report';
 import '@xterm/xterm/css/xterm.css';
 import { LIMITS, type AppError, type PasteResult, type SessionEvent, type SessionStatus, type StartLocation } from '../../../shared/types';
 import { api } from '../../api';
@@ -59,6 +60,8 @@ export interface ControllerSnapshot {
    * with `live: false`, after the agent or the shell ends, until a new shell starts here.
    */
   usage: AgentUsage | null;
+  /** Where the shell is, from its own reports; null until the first one (tracking off, another shell). */
+  folder: ShellFolder | null;
 }
 
 export interface ControllerHooks {
@@ -69,6 +72,8 @@ export interface ControllerHooks {
   onFocus(paneId: string): void;
   /** Whether new sessions should shorten the folder in default prompts. */
   shortPrompt(): boolean;
+  /** Whether new sessions should report their folder. */
+  trackFolder(): boolean;
   bindSession(sessionId: string, controller: TerminalController): void;
   /**
    * WSL tabs: Claude Code, Codex or Gemini CLI is (or is no longer) running here, from its own reports (process
@@ -263,6 +268,8 @@ export class TerminalController {
   /** Search highlight colours of the current theme. */
   private decorations: ReturnType<typeof searchDecorations>;
   private isWsl = false;
+  /** This session's folder reports carry it; null: tracking is off here. */
+  private folderToken: string | null = null;
   /** The shell profile of the current (or last) session: pasted paths are typed for that shell. */
   private profileId: string | null = null;
   private readonly kittyNotices = new KittyNotices();
@@ -307,6 +314,7 @@ export class TerminalController {
       resuming: null,
       ports: [],
       usage: null,
+      folder: null,
     };
     this.decorations = searchDecorations(options.theme);
     this.element = document.createElement('div');
@@ -409,6 +417,13 @@ export class TerminalController {
       }
       if (command.type === 'report') this.reportedThisRun = true;
       if (this.records.apply(command)) this.refreshAgent();
+      return true;
+    });
+    // The shell's folder and the start of each command (shared/folder-report.ts). Always handled, so
+    // nothing else acts on it; without this session's token it is ignored.
+    this.term.parser.registerOscHandler(FOLDER_OSC, (body) => {
+      const report = parseFolderReport(body, this.folderToken, this.isWsl ? 'wsl' : 'windows');
+      if (report && this.snapshot.status === 'running') this.setFolder(applyFolderReport(this.snapshot.folder, report));
       return true;
     });
     // Notifications programs ask for (see program-notify.ts). Handled, so xterm ignores them.
@@ -1002,6 +1017,7 @@ export class TerminalController {
     const id = this.snapshot.sessionId;
     if (this.disposed || !id || this.snapshot.status !== 'running') return false;
     api.writeSession(id, `${command}\r`);
+    this.folderMayChange();
     this.lastPoke = 0;
     this.pokeAgentScan();
     return true;
@@ -1015,7 +1031,8 @@ export class TerminalController {
   }
 
   private async startSession(profileId: string, startIn: StartLocation, startPath?: string): Promise<StartOutcome> {
-    this.update({ status: 'starting', error: null, exitCode: null, exitReason: null, startIn, usage: null });
+    this.folderToken = null;
+    this.update({ status: 'starting', error: null, exitCode: null, exitReason: null, startIn, usage: null, folder: null });
     this.isWsl = profileId.startsWith('wsl:');
     this.profileId = profileId;
     this.wslResumeAgent = null;
@@ -1033,6 +1050,7 @@ export class TerminalController {
         startIn,
         ...startSize,
         shortPrompt: this.hooks.shortPrompt(),
+        trackFolder: this.hooks.trackFolder(),
         ...(startPath !== undefined ? { startPath } : {}),
       });
       if (this.disposed) {
@@ -1046,6 +1064,7 @@ export class TerminalController {
       // The PTY started at startSize; if the pane changed meanwhile, the next fit resizes it.
       this.ptySize = startSize;
       this.repaintsOnResize = result.repaintsOnResize;
+      this.folderToken = result.folderToken ?? null;
       this.update({
         status: 'running',
         sessionId: result.sessionId,
@@ -1102,7 +1121,7 @@ export class TerminalController {
     if (this.resumeTimer) clearTimeout(this.resumeTimer);
     this.resumeTimer = null;
     const usage = this.snapshot.usage ? { ...this.snapshot.usage, live: false } : null;
-    this.update({ status: 'exited', exitCode: code, exitReason: event.reason ?? null, sessionId: null, agent: null, resuming: null, ports: [], usage });
+    this.update({ status: 'exited', exitCode: code, exitReason: event.reason ?? null, sessionId: null, agent: null, resuming: null, ports: [], usage, folder: null });
     const again = this.restartPending;
     this.restartPending = null;
     if (again) void this.start(again.profileId, again.startIn);
@@ -1212,6 +1231,15 @@ export class TerminalController {
     }
   }
 
+  private setFolder(folder: ShellFolder | null): void {
+    if (folder !== this.snapshot.folder) this.update({ folder });
+  }
+
+  /** Enter was sent: until the next prompt, the folder may no longer be the shell's. */
+  private folderMayChange(): void {
+    this.setFolder(applyFolderReport(this.snapshot.folder, { type: 'run' }));
+  }
+
   private pokeAgentScan(): void {
     const id = this.snapshot.sessionId;
     if (!id || Date.now() - this.lastPoke < 1500) return;
@@ -1224,6 +1252,7 @@ export class TerminalController {
     if (!id || this.snapshot.status !== 'running') return;
     if (this.bellPending) this.acknowledgeAgent();
     for (let i = 0; i < data.length; i += INPUT_CHUNK) api.writeSession(id, data.slice(i, i + INPUT_CHUNK));
+    if (/[\r\n]/.test(data)) this.folderMayChange();
     // A command was run or stopped (Enter, Ctrl+C): a server may be starting or stopping, so look sooner.
     if (data.includes('\r') || data.includes('\x03')) this.pokeAgentScan();
   }

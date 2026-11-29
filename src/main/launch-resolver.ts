@@ -8,6 +8,7 @@ import type { LaunchResolver } from './session-broker';
 import { buildLaunch, discoverShells, type DiscoveredShells, type ExistsFn, type ShellEnvironment } from './shells';
 import { resolveWslDirectory } from './wsl';
 import { pathWith, type CommandDirs } from './command-scripts';
+import { newFolderToken } from './folder-tracking';
 
 export const isDirectory = async (p: string): Promise<boolean> => {
   try {
@@ -92,6 +93,8 @@ export function createLaunchResolver(deps: ResolverDeps): LaunchResolver {
       linuxPath = resolved.linuxPath;
     }
     const dirs = deps.commandDirs?.() ?? null;
+    // Chosen here, never by the window: a new one for every session.
+    const folderToken = request.trackFolder === true ? newFolderToken() : undefined;
     const launch = buildLaunch({
       profile,
       executable,
@@ -101,9 +104,10 @@ export function createLaunchResolver(deps: ResolverDeps): LaunchResolver {
       linuxPath,
       shortPrompt: request.shortPrompt === true,
       isolateHistory: deps.isolatePowerShellHistory === true,
+      ...(folderToken ? { folderToken } : {}),
       ...(dirs ? { path: pathWith(deps.env, profile.kind === 'wsl' ? dirs.wsl : dirs.windows) } : {}),
       ...(request.startPath !== undefined ? { startPath: request.startPath } : {}),
     });
-    return { ok: true, launch, profileLabel: profile.label };
+    return { ok: true, launch, profileLabel: profile.label, ...(folderToken ? { folderToken } : {}) };
   };
 }

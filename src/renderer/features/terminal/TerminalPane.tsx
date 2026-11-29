@@ -2,6 +2,7 @@
 // Inactive tabs stay mounted (hidden) so their shells keep running and keep
 // their scrollback, and editors keep unsaved text and undo history.
 import { Select } from '../../components/Select';
+import { folderLine } from '../../../shared/folder-report';
 import { RESUME_LABEL, resumeCommand, resumeFallbackText, resumeForShell } from '../../../shared/agent-resume';
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type DragEvent, type KeyboardEvent, type MouseEvent } from 'react';
 import type { PaneLeaf, SessionStatus, ShellDiscovery, StartLocation, TerminalTab, Workspace } from '../../../shared/types';
@@ -522,7 +523,7 @@ function TabButton(props: {
     agent?.attention ? 'New notification (bell) — clears when you open this tab' : null,
     agent?.title ? `Session: ${agent.title}` : null,
     agent?.message ? agent.message : null,
-    `Starting directory: ${cwd} (does not follow later cd commands)`,
+    folderLine(snap.folder, cwd),
     snap.ports.length ? `Listening on ${snap.ports.map((p) => `localhost:${p}`).join(', ')}` : null,
     props.usageDisplay.show && snap.usage ? `Usage${snap.usage.live ? '' : ' (session ended)'}: ${usageSummary(snap.usage, props.usageDisplay.cost)}` : null,
     label.titleLine && !agent ? `Title set by the shell: ${label.titleLine}` : null,

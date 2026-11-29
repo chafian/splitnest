@@ -211,8 +211,18 @@
 
 Code: `appearance/terminal-background.ts`, setting `terminalBackground`. It is an SVG generated from a fixed seed in the theme's text colour, set as `--terminal-overlay` and drawn by `.pane__terminal::after`. It lies over xterm (z-index 9, under the overlays at 10) with `pointer-events: none`. xterm's `allowTransparency` is not used: it must be set before `open()` and can slow drawing. Because the layer also covers text, its opacity is capped per theme kind (`OVERLAY_LIMIT`) and a unit test checks the contrast at the strongest point. No gradients: at these opacities they show as rings.
 
+## Folder tracking
+
+Shell side: `main/folder-tracking.ts`. Reports and their checks: `shared/folder-report.ts`. Setting: `showInfoBar` (on by default; its switch comes with the info bar). It applies to new shells, and when off they get no tracking code.
+
+- **Reports.** `OSC 7717;cwd;<token>;<base64 folder>` at each prompt (empty outside the file system) and `OSC 7717;run;<token>` as a command starts. Both pass through the system ConPTY in order with the output around them.
+- **PowerShell.** Constant text in `-Command`, after the user's profile, wraps the prompt and PSReadLine's line reader. `$?` is read first and put back before the user's prompt. The token is moved from the environment into a variable, so programs don't inherit it.
+- **WSL bash.** `PROMPT_COMMAND` and `PS0` (bash 4.4+) come through WSLENV (`/u`). A `.bashrc` that sets its own wins, and other shells ignore them. The token stays in the Linux environment, so programs there can read it. PS0 must not contain `\[ \]`: it would print them as control characters.
+- **Current or not.** `ShellFolder.current` is true only from a prompt until Enter is sent or a command starts. Enter alone isn't enough: with a command typed ahead, the prompt in between reports the folder just before that command starts. Nested shells, SSH and agents send no reports, so the folder stays out of date until the shell's next prompt.
+- **Trust.** Main creates a random 128-bit token for each session; the window can ask for tracking but can't choose the token. Reports without it are ignored, so SSH output or a printed file can't set the folder. A local program could learn the token, so a folder is only text to show: `localFolder` refuses network, device and relative paths, control characters and text-direction characters. Nothing opens it, and this feature doesn't log or save it.
+
 ## Extending later
 
 - New platforms: shell discovery (`shells.ts`), launch construction (`buildLaunch`), the ConPTY choice and the fork guard are the Windows-specific seams.
 - New shell kinds: add a `ShellKind`, discover it in `discoverShells`, and build its arguments in `buildLaunch`.
-- Shell integration (cwd tracking, command status) would attach to `TerminalController` and must not change what the pane header claims until it exists.
+- More shell integration (command status) would attach to `TerminalController` and must not change what the pane header claims until it exists.
