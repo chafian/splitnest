@@ -2,6 +2,7 @@
 // `worktree add`, Git not installed), older Git's output, and the order operations run in.
 import { describe, expect, it } from 'vitest';
 import type { GitResult, GitRunner } from '../../src/main/git-runner';
+import { MERGE_PROGRAM_KEYS } from '../../src/main/git-status';
 import { TaskService } from '../../src/main/task-service';
 import { fromGitPath } from '../../src/main/git-worktree';
 
@@ -144,7 +145,7 @@ describe('settings are checked in the folder where Git runs', () => {
   const none = err(1);
   const cutOff: GitResult = { ...ok(), overflow: true };
   const late: GitResult = { ...ok(), timedOut: true };
-  const isConfig = (args: string[], section: string) => args.includes('--get-regexp') && args.at(-1)!.startsWith(`^${section}`);
+  const isConfig = (args: string[], section: string) => args.includes('--get-regexp') && args.at(-1)!.startsWith(section === 'merge' ? '^(merge' : '^filter');
 
   /** One commit to merge, everything clean; `answer` decides what the settings checks say. */
   function finishing(answer: (cwd: string, section: 'filter' | 'merge') => GitResult | null) {
@@ -172,12 +173,19 @@ describe('settings are checked in the folder where Git runs', () => {
       const checked = at((args) => isConfig(args, 'merge'));
       expect(checked).toBeGreaterThanOrEqual(0);
       expect(checked).toBeLessThan(at((args) => args.includes('merge-tree')));
+      expect(calls.find((c) => c.args.includes('merge-tree'))!.args.slice(0, 4)).toEqual(['--no-optional-locks', '-c', 'merge.renormalize=false', 'merge-tree']);
       expect(statusIn(calls, REPO)).toHaveLength(1);
     }
   });
 
+  it('the preview’s check covers merge programs and every kind of filter, nothing else', () => {
+    const keys = new RegExp(MERGE_PROGRAM_KEYS);
+    for (const k of ['merge.x.driver', 'merge.a.b.driver', 'filter.x.clean', 'filter.x.smudge', 'filter.x.process']) expect(keys.test(k), k).toBe(true);
+    for (const k of ['merge.x.name', 'merge.conflictstyle', 'merge.renormalize', 'filter.x.required', 'remerge.x.driver']) expect(keys.test(k), k).toBe(false);
+  });
+
   it('Finish skips the preview when the repository names a merge program or that can’t be checked', async () => {
-    for (const merge of [ok('local\0merge.x.driver\nx\0'), ok('worktree\0merge.x.driver\nx\0'), err(128), cutOff, late, null]) {
+    for (const merge of [ok('local\0merge.x.driver\nx\0'), ok('worktree\0merge.x.driver\nx\0'), ok('local\0filter.x.smudge\nx\0'), err(128), cutOff, late, null]) {
       const { git, calls } = finishing((cwd, section) => (section === 'merge' && cwd === REPO ? merge : none));
       expect(await service(git).finishCheck(task)).toMatchObject({ ok: true, check: { preview: 'unknown', conflicts: [], commitsToMerge: 1 } });
       expect(calls.some((c) => c.args.includes('merge-tree'))).toBe(false);

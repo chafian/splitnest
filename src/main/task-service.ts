@@ -20,7 +20,7 @@
 import { createHash } from 'node:crypto';
 import { access, lstat, open, readdir, readFile, realpath, rmdir } from 'node:fs/promises';
 import path from 'node:path';
-import { FILTER_KEYS, isWslRoot, MERGE_DRIVER_KEYS, repositoryFilterKeys } from './git-status';
+import { FILTER_KEYS, isWslRoot, MERGE_PROGRAM_KEYS, repositoryFilterKeys } from './git-status';
 import { parseWslUnc } from './git-worktree';
 import type { GitResult, GitRunner, GitRunOptions } from './git-runner';
 import {
@@ -476,9 +476,9 @@ export class TaskService {
     if (unresolved === null) return fail('GIT_FAILED');
     let preview: TaskFinishCheck['preview'] = commitsToMerge === 0 ? 'nothing' : 'unknown';
     let conflicts: string[] = [];
-    if (commitsToMerge !== null && commitsToMerge > 0 && head && versionAtLeast(await this.versionAt(task.repoRoot), [2, 38]) && (await this.repositorySets(task.repoRoot, MERGE_DRIVER_KEYS)) === false) {
+    if (commitsToMerge !== null && commitsToMerge > 0 && head && versionAtLeast(await this.versionAt(task.repoRoot), [2, 38]) && (await this.repositorySets(task.repoRoot, MERGE_PROGRAM_KEYS)) === false) {
       // Computes the merge without touching any folder or branch (it only adds Git objects).
-      const r = await this.read(task.repoRoot, ['merge-tree', '--write-tree', '--name-only', '--no-messages', '-z', `refs/heads/${task.baseBranch}`, `refs/heads/${task.branch}`]);
+      const r = await this.read(task.repoRoot, ['-c', 'merge.renormalize=false', 'merge-tree', '--write-tree', '--name-only', '--no-messages', '-z', `refs/heads/${task.baseBranch}`, `refs/heads/${task.branch}`]);
       if (r?.code === 0) preview = 'clean';
       else if (r?.code === 1) {
         preview = 'conflicts';

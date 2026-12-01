@@ -8,6 +8,8 @@
 // waits on a terminal prompt (GIT_TERMINAL_PROMPT=0), and its error text is shown with any
 // credentials in URLs hidden.
 import { createHash } from 'node:crypto';
+import { lstat } from 'node:fs/promises';
+import path from 'node:path';
 import { FILTER_KEYS, isWslRoot, repositoryFilterKeys } from './git-status';
 import type { GitResult, GitRunner } from './git-runner';
 import { isSafeRelative, parseNumstat, parseWslUnc } from './git-worktree';
@@ -55,6 +57,25 @@ const failed = (r: GitResult | null, code: ScErrorCode = 'GIT_FAILED') =>
   r === null ? fail('GIT_NOT_FOUND') : r.timedOut ? fail('TIMEOUT') : fail(code, gitDetail(r.stderr));
 
 const lit = (p: string) => `:(literal)${p}`;
+
+/**
+ * Nothing is at `file` (a checked relative path) under `top`, and each folder on the way is a real
+ * folder (not a file or link) or missing too. False when that can't be checked.
+ */
+async function nothingAt(top: string, file: string): Promise<boolean> {
+  const parts = file.split('/');
+  let at = top;
+  for (let i = 0; i < parts.length; i++) {
+    at = path.join(at, parts[i]!);
+    try {
+      const s = await lstat(at);
+      if (i === parts.length - 1 || !s.isDirectory()) return false;
+    } catch (e) {
+      return (e as NodeJS.ErrnoException).code === 'ENOENT';
+    }
+  }
+  return false;
+}
 
 function kindOf(letter: string): ScFileKind {
   switch (letter) {
@@ -380,9 +401,12 @@ export class SourceControlService {
 
   /**
    * The file as it is now: its kind and the hash of its content (a file deleted from the folder:
-   * none). Null when the content can't be read: then nothing is discarded.
+   * none). Null when the content can't be read, or something else is where a deleted file was:
+   * then nothing is discarded.
    */
   private async discardKey(git: GitRunner, top: string, f: ScFile): Promise<string | null> {
+    // Git also lists a file as deleted when a folder replaced it; restoring it would delete that folder.
+    if (f.kind === 'deleted' && !(await nothingAt(top, f.path))) return null;
     const h = f.kind === 'deleted' ? null : await git.run(top, ['--no-optional-locks', 'hash-object', '--no-filters', '--', f.path]);
     const id = f.kind === 'deleted' ? 'none' : h?.code === 0 ? h.stdout.trim() : '';
     if (id !== 'none' && !/^([0-9a-f]{40}|[0-9a-f]{64})$/.test(id)) return null;

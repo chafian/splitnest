@@ -117,7 +117,7 @@ try {
     await until(async () => (await page.textContent('[data-testid="finish-step-merge"]'))?.includes('1 commit'), 'ready to merge', 30_000);
     const merge = await page.textContent('[data-testid="finish-step-merge"]');
     const version = lx('git', '--version');
-    if (/2\.3[0-7]\./.test(version) && !merge.includes('can’t check for conflicts first')) throw new Error(merge);
+    if (/2\.3[0-7]\./.test(version) && !merge.includes('couldn’t check for conflicts first')) throw new Error(merge);
     await page.click('[data-testid="finish-merge"]');
     await page.waitForSelector('[data-testid="finish-step-commit"]', { state: 'detached', timeout: 90_000 });
     if (!existsSync(`${repo}\\parser.c`)) throw new Error('not merged');

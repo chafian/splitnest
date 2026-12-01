@@ -62,10 +62,10 @@ describe('Finish plan', () => {
     expect(plan({ commitsToMerge: 0, preview: 'nothing' })).toMatchObject({ canMerge: true, merge: { state: 'done' } });
   });
 
-  it('older Git (no preview): the merge is offered and says it is undone on conflict', () => {
+  it('no preview (older Git, or skipped): the merge is offered and says it is undone on conflict', () => {
     const p = plan({ preview: 'unknown', behind: 3 });
     expect(p.canMerge).toBe(true);
-    expect(p.merge.text).toMatch(/can’t check for conflicts first; if the merge conflicts, it is undone\. main has 3 newer commits/);
+    expect(p.merge.text).toMatch(/SplitNest couldn’t check for conflicts first; if the merge conflicts, it is undone\. main has 3 newer commits/);
     expect(p.merge.canUpdate).toBe(true);
   });
 
