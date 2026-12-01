@@ -8,7 +8,7 @@
 // waits on a terminal prompt (GIT_TERMINAL_PROMPT=0), and its error text is shown with any
 // credentials in URLs hidden.
 import { createHash } from 'node:crypto';
-import { lstat } from 'node:fs/promises';
+import { lstat, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { FILTER_KEYS, isWslRoot, repositoryFilterKeys } from './git-status';
 import type { GitResult, GitRunner } from './git-runner';
@@ -59,11 +59,21 @@ const failed = (r: GitResult | null, code: ScErrorCode = 'GIT_FAILED') =>
 const lit = (p: string) => `:(literal)${p}`;
 
 /**
+ * Names Windows may read as another name, or not find at all though they exist (Linux allows them):
+ * reserved and control characters, the private-use ones that stand in for those, undecodable
+ * bytes, and a final dot or space.
+ */
+const INEXACT_NAME = /[<>:"|?*\u0000-\u001f\ue000-\uf8ff\ufffd]|[. ]$/;
+
+/**
  * Nothing is at `file` (a checked relative path) under `top`, and each folder on the way is a real
  * folder (not a file or link) or missing too. False when that can't be checked.
  */
 async function nothingAt(top: string, file: string): Promise<boolean> {
   const parts = file.split('/');
+  if (parts.some((p) => INEXACT_NAME.test(p))) return false;
+  // "Missing" below means something only when the repository's own folder is there.
+  if (!(await stat(top).catch(() => null))?.isDirectory()) return false;
   let at = top;
   for (let i = 0; i < parts.length; i++) {
     at = path.join(at, parts[i]!);
