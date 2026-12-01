@@ -56,7 +56,7 @@ export function finishPlan(c: TaskFinishCheck, dirtyEditors: number, base: strin
       text:
         (c.preview === 'clean'
           ? `${n(c.commitsToMerge, 'commit merges', 'commits merge')} cleanly into ${base}, in ${c.mergeFolder}.`
-          : `${n(c.commitsToMerge, 'commit', 'commits')} to merge into ${base}, in ${c.mergeFolder}. This Git version can’t check for conflicts first; if the merge conflicts, it is undone.`) +
+          : `${n(c.commitsToMerge, 'commit', 'commits')} to merge into ${base}, in ${c.mergeFolder}. SplitNest couldn’t check for conflicts first; if the merge conflicts, it is undone.`) +
         (c.behind ? ` ${base} has ${n(c.behind, 'newer commit', 'newer commits')}, which the merge combines.` : ''),
       canUpdate: taskReady && !!c.behind,
     };

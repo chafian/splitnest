@@ -140,8 +140,11 @@ export function withCeiling(env: NodeJS.ProcessEnv, root: string, home: string):
 /** Filter programs Git would start during `git status`. */
 export const FILTER_KEYS = '^filter\\..*\\.(clean|process)$';
 
+/** Merge programs, which computing a merge could start. */
+export const MERGE_DRIVER_KEYS = '^merge\\..*\\.driver$';
+
 /**
- * From `git config --show-scope --includes --null --get-regexp`: the filter keys set by the
+ * From `git config --show-scope --includes --null --get-regexp`: the keys (filters, merge drivers) set by the
  * repository itself (scope local or worktree; included files report the scope that includes them).
  */
 export function repositoryFilterKeys(stdout: string): string[] {

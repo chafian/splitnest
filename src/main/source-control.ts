@@ -203,6 +203,7 @@ export class SourceControlService {
     const entry = s.status.unstaged.find((f) => f.path === file);
     if (!entry || entry.kind === 'conflicted') return fail('NOT_CHANGED');
     const key = await this.discardKey(this.gitFor(root)!, s.status.top, entry);
+    if (key === null) return fail('GIT_FAILED');
     return { ok: true, preview: { path: entry.path, action: entry.kind === 'untracked' ? 'delete' : 'restore', key } };
   }
 
@@ -211,7 +212,9 @@ export class SourceControlService {
     return this.write(root, async (git, s) => {
       const entry = s.unstaged.find((f) => f.path === file);
       if (!entry || entry.kind === 'conflicted') return 'NOT_CHANGED';
-      if (typeof confirmedKey !== 'string' || confirmedKey !== (await this.discardKey(git, s.top, entry))) return 'STALE';
+      const key = await this.discardKey(git, s.top, entry);
+      if (key === null) return 'GIT_FAILED';
+      if (confirmedKey !== key) return 'STALE';
       return entry.kind === 'untracked' ? git.run(s.top, ['clean', '-f', '-q', '--', lit(entry.path)]) : git.run(s.top, ['checkout', '-q', '--', lit(entry.path)], { transports: true });
     });
   }
@@ -375,10 +378,14 @@ export class SourceControlService {
     return files;
   }
 
-  /** The file as it is now: its kind and the hash of its content (a file deleted from the folder: none). */
-  private async discardKey(git: GitRunner, top: string, f: ScFile): Promise<string> {
+  /**
+   * The file as it is now: its kind and the hash of its content (a file deleted from the folder:
+   * none). Null when the content can't be read: then nothing is discarded.
+   */
+  private async discardKey(git: GitRunner, top: string, f: ScFile): Promise<string | null> {
     const h = f.kind === 'deleted' ? null : await git.run(top, ['--no-optional-locks', 'hash-object', '--no-filters', '--', f.path]);
-    const id = h?.code === 0 ? h.stdout.trim() : 'none';
+    const id = f.kind === 'deleted' ? 'none' : h?.code === 0 ? h.stdout.trim() : '';
+    if (id !== 'none' && !/^([0-9a-f]{40}|[0-9a-f]{64})$/.test(id)) return null;
     return createHash('sha256').update(`${f.path}\0${f.kind}\0${id}`).digest('hex').slice(0, 32);
   }
 

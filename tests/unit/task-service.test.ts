@@ -136,6 +136,82 @@ describe('TaskService (scripted Git)', () => {
   });
 });
 
+describe('settings are checked in the folder where Git runs', () => {
+  const REPO = 'C:\\fake\\app';
+  const TASK = 'C:\\fake\\app.worktrees\\t';
+  const task = { repoRoot: REPO, subPath: '', baseBranch: 'main', baseCommit: BASE, branch: 'splitnest/t', worktreePath: TASK, taskRoot: TASK };
+  const list = ['worktree C:/fake/app', `HEAD ${BASE}`, 'branch refs/heads/main', '', 'worktree C:/fake/app.worktrees/t', `HEAD ${BASE}`, 'branch refs/heads/splitnest/t', '', ''].join('\0');
+  const none = err(1);
+  const cutOff: GitResult = { ...ok(), overflow: true };
+  const late: GitResult = { ...ok(), timedOut: true };
+  const isConfig = (args: string[], section: string) => args.includes('--get-regexp') && args.at(-1)!.startsWith(`^${section}`);
+
+  /** One commit to merge, everything clean; `answer` decides what the settings checks say. */
+  function finishing(answer: (cwd: string, section: 'filter' | 'merge') => GitResult | null) {
+    return fakeGit((cwd, args) => {
+      const a = args.join(' ');
+      if (isConfig(args, 'filter')) return answer(cwd, 'filter');
+      if (isConfig(args, 'merge')) return answer(cwd, 'merge');
+      if (a.includes('worktree list')) return ok(list);
+      if (a.includes('--git-path')) return ok('');
+      if (a.includes('rev-parse --verify')) return ok(`${BASE}\n`);
+      if (a.includes('merge-base')) return ok(`${BASE}\n`);
+      if (a.includes('rev-list --left-right')) return ok('0\t1\n');
+      if (a.includes('rev-list --count')) return ok('1\n');
+      return ok();
+    });
+  }
+  const service = (git: GitRunner) => new TaskService({ git, isDirectory: async () => true });
+  const statusIn = (calls: { cwd: string; args: string[] }[], cwd: string) => calls.filter((c) => c.cwd === cwd && c.args.includes('status'));
+
+  it('Finish previews the merge when no setting names a merge program, or only the user’s own do', async () => {
+    for (const merge of [none, ok('global\0merge.mine.driver\nx\0')]) {
+      const { git, calls } = finishing((_cwd, section) => (section === 'merge' ? merge : none));
+      expect(await service(git).finishCheck(task)).toMatchObject({ ok: true, check: { preview: 'clean', mergeFolderDirty: false } });
+      const at = (f: (args: string[]) => boolean) => calls.findIndex((c) => c.cwd === REPO && f(c.args));
+      const checked = at((args) => isConfig(args, 'merge'));
+      expect(checked).toBeGreaterThanOrEqual(0);
+      expect(checked).toBeLessThan(at((args) => args.includes('merge-tree')));
+      expect(statusIn(calls, REPO)).toHaveLength(1);
+    }
+  });
+
+  it('Finish skips the preview when the repository names a merge program or that can’t be checked', async () => {
+    for (const merge of [ok('local\0merge.x.driver\nx\0'), ok('worktree\0merge.x.driver\nx\0'), err(128), cutOff, late, null]) {
+      const { git, calls } = finishing((cwd, section) => (section === 'merge' && cwd === REPO ? merge : none));
+      expect(await service(git).finishCheck(task)).toMatchObject({ ok: true, check: { preview: 'unknown', conflicts: [], commitsToMerge: 1 } });
+      expect(calls.some((c) => c.args.includes('merge-tree'))).toBe(false);
+    }
+  });
+
+  it('Finish and merge don’t compare files in the base folder when its own filters aren’t ruled out', async () => {
+    for (const [filter, code] of [
+      [ok('worktree\0filter.x.clean\nx\0'), 'CHANGES_NOT_CHECKED'],
+      [err(128), 'GIT_FAILED'],
+      [cutOff, 'GIT_FAILED'],
+      [late, 'GIT_FAILED'],
+      [null, 'GIT_FAILED'],
+    ] as const) {
+      const { git, calls } = finishing((cwd, section) => (section === 'filter' && cwd === REPO ? filter : none));
+      expect(await service(git).finishCheck(task)).toMatchObject({ ok: false, error: { code } });
+      expect(await service(git).merge(task)).toMatchObject({ ok: false, error: { code } });
+      expect(statusIn(calls, REPO)).toEqual([]);
+      expect(calls.some((c) => c.args[0] === 'merge' || c.args.includes('merge-tree'))).toBe(false);
+    }
+  });
+
+  it('the summary compares nothing after a cut-off or late settings check', async () => {
+    for (const [filter, code] of [[cutOff, 'GIT_FAILED'], [late, 'TIMEOUT']] as const) {
+      const { git, calls } = finishing(() => filter);
+      expect(await service(git).summary(task)).toMatchObject({ ok: false, error: { code } });
+      expect(calls.some((c) => c.args.includes('status') || c.args.includes('diff'))).toBe(false);
+    }
+    const { git, calls } = finishing(() => none);
+    expect((await service(git).summary(task)).ok).toBe(true);
+    expect(statusIn(calls, TASK)).toHaveLength(1);
+  });
+});
+
 describe('Commit all fails closed', () => {
   const task = {
     repoRoot: 'C:\\fake\\app',
