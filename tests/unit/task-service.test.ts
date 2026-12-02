@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import type { GitResult, GitRunner } from '../../src/main/git-runner';
 import { MERGE_PROGRAM_KEYS } from '../../src/main/git-status';
-import { TaskService } from '../../src/main/task-service';
+import { statusPaths, TaskService } from '../../src/main/task-service';
 import { fromGitPath } from '../../src/main/git-worktree';
 
 const BASE = 'a'.repeat(40);
@@ -268,5 +268,21 @@ describe('Commit all fails closed', () => {
     const s = new TaskService({ git, isDirectory: async () => true });
     expect(await s.commitAll(task, 'message')).toMatchObject({ ok: false, error: { code: 'GIT_FAILED' } });
     expect(calls.some((c) => c.args.includes('commit'))).toBe(false);
+  });
+});
+
+describe('statusPaths', () => {
+  it('lists changed, renamed, unmerged and untracked paths, spaces included', () => {
+    const out = [
+      '1 .M N... 100644 100644 100644 aaa bbb my file.txt',
+      '2 R. N... 100644 100644 100644 aaa bbb R100 new name.txt',
+      'old name.txt',
+      'u UU N... 100644 100644 100644 100644 aaa bbb ccc both.txt',
+      '? dir/new file.md',
+      '! ignored.log',
+      '',
+    ].join('\0');
+    expect(statusPaths(out)).toEqual(['my file.txt', 'new name.txt', 'both.txt', 'dir/new file.md']);
+    expect(statusPaths('')).toEqual([]);
   });
 });

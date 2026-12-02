@@ -2,7 +2,7 @@
 // creating worktrees and branches, names that are taken, two tasks at once, removing without ever
 // losing work, and refusing folders that aren't SplitNest tasks.
 import { execFileSync, spawn } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
@@ -591,6 +591,78 @@ describe.skipIf(!git)('agent tasks with real Git', { timeout: 60_000 }, () => {
       expect(await branches(repo)).toEqual(['main']);
       // Never anything that isn't a task.
       expect(await service.discard({ ...t, worktreePath: repo }, 'a'.repeat(64))).toMatchObject({ ok: false, error: { code: 'NOT_A_TASK' } });
+    });
+
+    it('discard is refused after further edits to a file already listed, even with the same size', async () => {
+      const t = await created(repo, 'still-editing');
+      w(t.worktreePath, 'draft.txt', 'first draft\n');
+      w(t.worktreePath, 'a.txt', 'changed\n');
+      for (const file of ['draft.txt', 'a.txt']) {
+        const shown = (await check(t)).discardKey;
+        // Same length, so only the content and time differ (an agent still writing, not staged).
+        w(t.worktreePath, file, file === 'a.txt' ? 'CHANGED\n' : 'FIRST DRAFT\n');
+        const later = new Date(Date.now() + 60_000);
+        utimesSync(path.join(t.worktreePath, file), later, later);
+        expect(await service.discardBlocked(t, shown), file).toMatchObject({ code: 'STALE' });
+        expect(await service.discard(t, shown), file).toMatchObject({ ok: false, error: { code: 'STALE' } });
+      }
+      expect(text(path.join(t.worktreePath, 'draft.txt'))).toBe('FIRST DRAFT\n');
+      const now = (await check(t)).discardKey;
+      expect(await service.discard(t, now)).toEqual({ ok: true, branch: 'deleted' });
+    });
+
+    it('a commit made after the confirmation keeps the branch and its commits', async () => {
+      const t = await created(repo, 'late-commit');
+      w(t.worktreePath, 'f.txt', 'f\n');
+      await service.commitAll(t, 'f');
+      const shown = (await check(t)).discardKey;
+      let late = '';
+      // The agent commits at the last moment, just before the folder is deleted.
+      const racing = new TaskService({
+        git: {
+          ...runner,
+          run: async (cwd, args, options) => {
+            if (args.includes('worktree') && args.includes('remove') && !late) {
+              const sha = await g(t.worktreePath, 'commit', '-q', '--allow-empty', '-m', 'late');
+              late = sha || (await g(repo, 'rev-parse', `refs/heads/${t.branch}`));
+            }
+            return runner.run(cwd, args, options);
+          },
+        },
+        isDirectory,
+      });
+      expect(await racing.discard(t, shown)).toEqual({ ok: true, branch: 'kept' });
+      expect(late).not.toBe('');
+      expect(existsSync(t.worktreePath)).toBe(false);
+      expect(await branches(repo)).toContain(t.branch);
+      expect(await g(repo, 'log', '-1', '--format=%s', `refs/heads/${t.branch}`)).toBe('late');
+    });
+
+    it('a commit made while Discard checks the task is never deleted with the branch', async () => {
+      const t = await created(repo, 'commit-during-check');
+      w(t.worktreePath, 'f.txt', 'f\n');
+      await service.commitAll(t, 'f');
+      const shown = (await check(t)).discardKey;
+      let reads = 0;
+      // The agent commits just as the branch is read for the second time (where earlier versions
+      // took the branch to delete from).
+      const racing = new TaskService({
+        git: {
+          ...runner,
+          run: async (cwd, args, options) => {
+            if (args[0] === 'rev-parse' && args.some((a) => a.startsWith(`refs/heads/${t.branch}`)) && ++reads === 2) {
+              await g(t.worktreePath, 'commit', '-q', '--allow-empty', '-m', 'during');
+            }
+            return runner.run(cwd, args, options);
+          },
+        },
+        isDirectory,
+      });
+      const r = await racing.discard(t, shown);
+      expect(reads).toBeGreaterThanOrEqual(2);
+      expect(r).not.toEqual({ ok: true, branch: 'deleted' });
+      expect(await branches(repo)).toContain(t.branch);
+      expect(await g(repo, 'log', '-1', '--format=%s', `refs/heads/${t.branch}`)).toBe('during');
     });
 
     it('a tag with the base branch’s name doesn’t confuse it (Git’s short name would be heads/main)', async () => {
