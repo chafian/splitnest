@@ -2,6 +2,7 @@ import type { TaskSummary } from '../../../shared/tasks';
 import { taskCounts, taskTooltip, wslDistroOf } from '../tasks/task-text';
 import { useRef, type PointerEvent } from 'react';
 import type { GitStatus, Workspace } from '../../../shared/types';
+import type { TrustState } from '../../../shared/trust';
 import { listPanes, listTerminalTabs } from '../../../shared/layout';
 import { LIMITS } from '../../../shared/types';
 import { Icon } from '../../components/Icon';
@@ -24,6 +25,10 @@ interface Props {
   missing: Set<string>;
   /** Git state per workspace (empty when the setting is off or a folder is not in a repository). */
   gitStatuses: ReadonlyMap<string, GitStatus>;
+  /** Project trust per workspace: Git runs by itself only when trusted (main/trust.ts). */
+  trustStates: ReadonlyMap<string, TrustState>;
+  /** Asks the trust question for this workspace. */
+  onTrust(id: string): void;
   /** Localhost ports each workspace's terminals listen on (empty when the setting is off). */
   ports: ReadonlyMap<string, PortEntry[]>;
   /** Agent sessions' usage per workspace, as tooltip text (empty when the setting is off). */
@@ -126,13 +131,15 @@ export function Sidebar(props: Props) {
           const usage = props.usage.get(w.id);
           const summary = w.task ? props.taskSummaries.get(w.id) : undefined;
           const counts = w.task ? taskCounts(summary) : null;
+          const trust = props.trustStates.get(w.id);
           const description =
             `${panes} ${panes === 1 ? 'pane' : 'panes'}, ${terminals} ${terminals === 1 ? 'terminal' : 'terminals'}, ${shellsRunningLabel(live)}` +
             (agentText ? `, ${agentText}` : '') +
             (w.task ? `, agent task: ${taskTooltip(w.task, summary).join(', ')}` : git ? `, ${git.summary}` : '') +
             (ports.length ? `, listening on ${ports.map((p) => `localhost:${p.port}`).join(', ')}` : '') +
             (usage ? `, ${usage}` : '') +
-            (missing ? ', folder missing' : '');
+            (missing ? ', folder missing' : '') +
+            (trust === 'ask' ? ', not trusted yet: Git doesn’t run' : trust === 'restricted' ? ', restricted: Git doesn’t run' : '');
           return (
             <li
               key={w.id}
@@ -192,6 +199,18 @@ export function Sidebar(props: Props) {
                   </>
                 )}
               </button>
+              {!collapsed && (trust === 'ask' || trust === 'restricted') && (
+                <button
+                  type="button"
+                  className={`ws-item__trust ws-item__trust--${trust}`}
+                  data-testid="ws-trust"
+                  title={trust === 'ask' ? 'SplitNest doesn’t run Git here until you decide. Click to decide.' : 'Restricted: SplitNest doesn’t run Git here. Click to change.'}
+                  onClick={() => props.onTrust(w.id)}
+                >
+                  <Icon name={trust === 'ask' ? 'warning' : 'gitBranch'} size={12} />
+                  <span>{trust === 'ask' ? 'Trust this project?' : 'Restricted'}</span>
+                </button>
+              )}
               {!collapsed && ports.length > 0 && (
                 <div className="ws-item__ports" data-testid="ws-ports">
                   {ports.slice(0, MAX_CHIPS).map((p) => (
@@ -219,7 +238,7 @@ export function Sidebar(props: Props) {
                   {props.tasksEnabled && w.task && (
                     <IconButton icon="files" label={`Review changes in ${w.name}`} description="Files the task changed and their diffs." size="sm" onClick={() => props.onReviewTask(w.id)} />
                   )}
-                  {props.tasksEnabled && !w.task && (gitStatus || wslDistroOf(w.rootPath)) && (
+                  {props.tasksEnabled && !w.task && trust === 'trusted' && (gitStatus || wslDistroOf(w.rootPath)) && (
                     <IconButton
                       icon="gitBranch"
                       label={`New agent task from ${w.name}`}

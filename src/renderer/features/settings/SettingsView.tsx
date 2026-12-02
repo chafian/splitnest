@@ -12,6 +12,7 @@ import { PRIVACY_URL } from '../updates/UpdateNotices';
 import { releaseNotesUrl } from '../updates/whats-new';
 import { bugReportUrl, DISCUSSIONS_URL, FEATURE_REQUEST_URL } from '../feedback/links';
 import { Icon } from '../../components/Icon';
+import type { TrustEntry } from '../../../shared/trust';
 import { wslGuidance } from '../../components/ProfileMenu';
 
 export type SettingsSection = 'appearance' | 'shells' | 'terminal' | 'explorer' | 'workspaces' | 'notifications' | 'about';
@@ -276,6 +277,39 @@ function FeedbackBlock({ version }: { version?: string }) {
   );
 }
 
+/** Settings → Workspaces: the projects the user trusts or keeps restricted, each with Remove. */
+function TrustedProjects() {
+  const [entries, setEntries] = useState<TrustEntry[] | null>(null);
+  useEffect(() => {
+    let live = true;
+    const load = () => void api.getTrustEntries().then((e) => live && setEntries(e));
+    load();
+    const off = api.onTrustChanged(load);
+    return () => {
+      live = false;
+      off();
+    };
+  }, []);
+  if (!entries) return null;
+  return entries.length === 0 ? (
+    <span className="setting__hint">No decisions yet.</span>
+  ) : (
+    <ul className="trust-list" data-testid="trust-list">
+      {entries.map((e) => (
+        <li key={e.folder} className="trust-list__item">
+          <span className="trust-list__folder" title={e.folder}>
+            {e.folder}
+          </span>
+          <span className={`trust-list__decision trust-list__decision--${e.decision}`}>{e.decision === 'trusted' ? 'Trusted' : 'Restricted'}</span>
+          <button type="button" className="button button--small" aria-label={`Remove the decision for ${e.folder}`} onClick={() => void api.forgetTrust(e.folder)}>
+            Remove
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 function Row({ title, hint, control, id }: { title: string; hint?: ReactNode; control: ReactNode; id?: string }) {
   return (
     <div className="setting" id={id}>
@@ -453,6 +487,15 @@ export function SettingsView({ active, section, onSection, settings, systemDark,
 
           {section === 'workspaces' && (
             <section className="settings-group">
+              <Row
+                title="Trusted projects"
+                hint={
+                  'SplitNest runs Git by itself (sidebar status, Source Control, agent tasks) only in projects you said you trust: a project’s own Git ' +
+                  'settings can make Git start programs. Restricted projects still open in terminals, the explorer and the editor. Remove a decision to be asked again.'
+                }
+                control={null}
+              />
+              <TrustedProjects />
               <Row
                 title="Show listening ports"
                 hint={

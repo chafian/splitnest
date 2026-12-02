@@ -4,6 +4,7 @@ All notable changes to SplitNest. Release notes on GitHub are taken from the sec
 
 ## Unreleased
 
+- **Trust question for projects**: the first time you open a folder in a Git repository, SplitNest asks whether you trust it, and it doesn't run Git there until you answer: no sidebar Git status, Source Control or agent tasks. *Don’t trust* keeps the folder working in terminals, the explorer and the editor, with no Git. The sidebar shows *Trust this project?* or *Restricted* on the workspace; click it to change your answer. *Settings › Workspaces › Trusted projects* lists your decisions, and *Remove* means you'll be asked again. Workspaces you already had when you update are trusted, so nothing changes for them. Agent tasks follow their repository's decision.
 - **Safer task discard**: Discard in Finish is refused when a file it lists was edited after you looked (not only when files or commits were added), and a commit the agent makes at the last moment keeps the task's branch instead of being deleted with it. Stopping the agent before discarding is still the safe habit.
 
 ## 0.5.1 (2026-12-02)
