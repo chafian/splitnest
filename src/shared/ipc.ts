@@ -23,6 +23,7 @@ import type {
   ShellDiscovery,
   PasteResult,
 } from './types';
+import type { TrustDecision, TrustEntry, TrustState } from './trust';
 
 /** IPC channel names. Each one has a single, specific purpose. */
 export const IPC = {
@@ -64,6 +65,11 @@ export const IPC = {
   gitRefresh: 'tw:git:refresh',
   gitStatuses: 'tw:git:statuses',
   gitStatus: 'tw:git:status',
+  trustStates: 'tw:trust:states',
+  trustSet: 'tw:trust:set',
+  trustEntries: 'tw:trust:entries',
+  trustForget: 'tw:trust:forget',
+  trustChanged: 'tw:trust:changed',
   notifyAgent: 'tw:notify:agent',
   notifyWithdraw: 'tw:notify:withdraw',
   notifyActivate: 'tw:notify:activate',
@@ -171,6 +177,16 @@ export interface AppApi {
   getGitStatuses(): Promise<Record<string, GitStatus>>;
   /** A workspace's Git state changed; `status` is null when it is not (or no longer) shown. */
   onGitStatus(listener: (event: { workspaceId: string; status: GitStatus | null }) => void): () => void;
+  /** Project trust of every workspace: trusted, restricted, ask (undecided, with a repository) or none. */
+  getTrustStates(): Promise<Record<string, TrustState>>;
+  /** Records the user's answer for a workspace's project (null: forget it, so it is asked again). */
+  setTrust(workspaceId: string, decision: TrustDecision | null): Promise<boolean>;
+  /** Every recorded decision (Settings). */
+  getTrustEntries(): Promise<TrustEntry[]>;
+  /** Forgets the decision for this folder (Settings). */
+  forgetTrust(folder: string): Promise<boolean>;
+  /** A decision changed: ask for the states again. */
+  onTrustChanged(listener: () => void): () => void;
   /**
    * An agent event for a tab the user is not looking at, while SplitNest is in the background.
    * Main writes the notification text itself (see shared/notifications.ts); `in-app` means the

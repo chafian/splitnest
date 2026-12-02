@@ -57,6 +57,7 @@ export type TaskErrorCode =
   | 'STALE'
   | 'TASK_FOLDER_MISSING'
   | 'PATH_TOO_LONG'
+  | 'NOT_TRUSTED'
   | 'GIT_FAILED';
 
 export interface TaskError {

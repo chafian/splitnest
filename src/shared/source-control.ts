@@ -43,6 +43,7 @@ export const SC_LIMITS = { maxFiles: 1000, maxMessage: 1000, maxPaths: 1000 } as
 
 export type ScErrorCode =
   | 'NOT_A_REPOSITORY'
+  | 'NOT_TRUSTED'
   | 'GIT_NOT_FOUND'
   | 'WSL_UNAVAILABLE'
   | 'CHANGES_NOT_CHECKED'
