@@ -2,7 +2,7 @@
 
 All notable changes to SplitNest. Release notes on GitHub are taken from the section for each version.
 
-## 0.5.1 (2026-11-29)
+## 0.5.1 (2026-12-02)
 
 Security fixes for opening projects you don't trust. Please update.
 
