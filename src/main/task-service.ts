@@ -624,9 +624,11 @@ export class TaskService {
     return this.serial(task.repoRoot, async () => {
       const list = await this.list(task.repoRoot);
       if (!list || !list[0] || !samePath(list[0].path, task.repoRoot)) return fail('NOT_A_TASK');
-      // Exactly what the user saw listed, or nothing (new commits, files written since…).
-      if ((await this.discardKey(task))?.key !== confirmedKey) return fail('STALE');
-      const now = await this.refId(task.repoRoot, task.branch);
+      // Exactly what the user saw listed, or nothing (new commits, files written or edited since…).
+      const shown = await this.discardKey(task);
+      if (!shown || shown.key !== confirmedKey) return fail('STALE');
+      // The branch commit the user confirmed: a commit made after this keeps the branch (below).
+      const now = shown.head || null;
       const entry = list.find((e) => samePath(e.path, task.worktreePath));
       if (entry) {
         if (entry.branch !== task.branch) return fail('NOT_A_TASK');
@@ -666,18 +668,23 @@ export class TaskService {
 
   /**
    * What Discard would delete, as a fingerprint: the branch commit, Git's full status of the task
-   * folder (every changed and untracked entry) and every ignored entry. Null when Git can't tell.
+   * folder (every changed and untracked entry), the size and change time of each of those files (so
+   * further edits to a listed file count too) and every ignored entry. Null when Git can't tell.
+   * `head` is the branch commit it was made for ('' when the branch is gone).
    */
-  private async discardKey(task: TaskRecord): Promise<{ key: string; ignored: string[] } | null> {
+  private async discardKey(task: TaskRecord): Promise<{ key: string; head: string; ignored: string[] } | null> {
     const cwd = task.worktreePath;
+    const head = (await this.refId(task.repoRoot, task.branch)) ?? '';
     const [status, ignored] = await Promise.all([
       this.read(cwd, ['status', '--porcelain=v2', '-z', '--untracked-files=all']),
       this.read(cwd, ['ls-files', '--others', '--ignored', '--exclude-standard', '--directory', '-z']),
     ]);
     if (status?.code !== 0 || ignored?.code !== 0 || status.overflow || ignored.overflow) return null;
-    const head = (await this.refId(task.repoRoot, task.branch)) ?? '';
-    const key = createHash('sha256').update(JSON.stringify([head, status.stdout, ignored.stdout])).digest('hex');
-    return { key, ignored: parsePaths(ignored.stdout) };
+    const stamps = await fileStamps(cwd, statusPaths(status.stdout));
+    // The branch read again last: a commit made while the status was read changes the key.
+    if (((await this.refId(task.repoRoot, task.branch)) ?? '') !== head) return null;
+    const key = createHash('sha256').update(JSON.stringify([head, status.stdout, stamps, ignored.stdout])).digest('hex');
+    return { key, head, ignored: parsePaths(ignored.stdout) };
   }
 
   /** Before deleting the folder (Clean up): refuses what Git would refuse anyway, so terminals are only ended when it can go ahead. */
@@ -889,6 +896,47 @@ async function pathExists(p: string): Promise<boolean> {
   } catch {
     return false;
   }
+}
+
+/**
+ * The paths in `git status --porcelain=v2 -z` output (changed, renamed, unmerged and untracked
+ * entries; for a rename, the new path). Header and ignored lines are skipped.
+ */
+export function statusPaths(stdout: string): string[] {
+  const parts = stdout.split('\0');
+  const paths: string[] = [];
+  for (let i = 0; i < parts.length; i++) {
+    const p = parts[i] ?? '';
+    // Fields before the path: 8 for changed, 9 for renamed (its old path follows), 10 for unmerged.
+    const fields = p.startsWith('1 ') ? 8 : p.startsWith('2 ') ? 9 : p.startsWith('u ') ? 10 : p.startsWith('? ') ? 1 : -1;
+    if (fields < 0) continue;
+    const name = p.split(' ').slice(fields).join(' ');
+    if (name) paths.push(name);
+    if (p.startsWith('2 ')) i++;
+  }
+  return paths;
+}
+
+/**
+ * Size and change time of each file (the entry itself, never what a link points to), in order: 'x'
+ * when it can't be read. Changes when anything writes to one of them, even with the same size.
+ */
+export async function fileStamps(folder: string, files: string[]): Promise<string[]> {
+  const out: string[] = new Array(files.length);
+  let next = 0;
+  const worker = async () => {
+    while (next < files.length) {
+      const i = next++;
+      try {
+        const s = await lstat(path.join(folder, files[i]!), { bigint: true });
+        out[i] = `${s.size}:${s.mtimeNs}:${s.ctimeNs}`;
+      } catch {
+        out[i] = 'x';
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(16, files.length) }, worker));
+  return out;
 }
 
 /**

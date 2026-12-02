@@ -2,6 +2,10 @@
 
 All notable changes to SplitNest. Release notes on GitHub are taken from the section for each version.
 
+## Unreleased
+
+- **Safer task discard**: Discard in Finish is refused when a file it lists was edited after you looked (not only when files or commits were added), and a commit the agent makes at the last moment keeps the task's branch instead of being deleted with it. Stopping the agent before discarding is still the safe habit.
+
 ## 0.5.1 (2026-12-02)
 
 Security fixes for opening projects you don't trust. Please update.
