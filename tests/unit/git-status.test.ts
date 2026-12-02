@@ -59,6 +59,17 @@ describe('parsing git output', () => {
     for (const p of ['C:\\Users\\me\\app', '\\\\server\\share\\wsl$', 'D:\\wsl$\\x', '\\\\wslhost\\x']) expect(isWslRoot(p), p).toBe(false);
   });
 
+  it('git can’t reach a remote unless asked, whatever the environment says and in any case', () => {
+    const user = { git_allow_protocol: 'file:ext', Git_No_Lazy_Fetch: '0', PATH: 'x' };
+    const env = gitEnv(user);
+    expect(env.GIT_ALLOW_PROTOCOL).toMatch(/^splitnest-off-[0-9a-f]{32}$/);
+    expect(env).toMatchObject({ GIT_NO_LAZY_FETCH: '1', PATH: 'x' });
+    expect(Object.keys(env).filter((k) => /^git_(allow_protocol|no_lazy_fetch)$/i.test(k)).sort()).toEqual(['GIT_ALLOW_PROTOCOL', 'GIT_NO_LAZY_FETCH']);
+    // For push, pull and the like: the user's own limits stay.
+    expect(gitEnv(user, { transports: true })).toMatchObject(user);
+    expect(gitEnv({}, { transports: true })).not.toHaveProperty('GIT_ALLOW_PROTOCOL');
+  });
+
   it('git runs in English, without prompts or optional locks, and nothing redirects it elsewhere', () => {
     const env = gitEnv({ PATH: 'C:\\x', GIT_DIR: 'C:\\elsewhere\\.git', git_work_tree: 'C:\\y', GIT_EXTERNAL_DIFF: 'evil.exe', HOME: 'C:\\h' });
     expect(env).toMatchObject({ PATH: 'C:\\x', HOME: 'C:\\h', LC_ALL: 'C', GIT_TERMINAL_PROMPT: '0', GIT_OPTIONAL_LOCKS: '0' });
@@ -83,7 +94,7 @@ describe('readGitStatus: the commands it runs', () => {
     expect(await readGitStatus(run, 'git.exe', 'C:\\repo', {})).toMatchObject({ branch: 'main', changedFiles: 1, added: 4, removed: 1, changesNotChecked: false });
     expect(calls).toHaveLength(3);
     for (const args of calls) {
-      expect(args.slice(0, 7)).toEqual(['--no-optional-locks', '-c', 'core.fsmonitor=false', '-c', 'core.quotepath=off', '-C', 'C:\\repo']);
+      expect(args.slice(0, 11)).toEqual(['--no-optional-locks', '-c', 'core.fsmonitor=false', '-c', 'core.quotepath=off', '-c', 'safe.bareRepository=explicit', '-c', 'diff.autoRefreshIndex=false', '-C', 'C:\\repo']);
     }
     expect(calls[0]).toEqual(expect.arrayContaining(['config', '--show-scope', '--includes', '--null', '--get-regexp']));
     expect(calls[1]).toEqual(expect.arrayContaining(['status', '--ignore-submodules=all']));

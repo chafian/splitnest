@@ -8,6 +8,8 @@
 // waits on a terminal prompt (GIT_TERMINAL_PROMPT=0), and its error text is shown with any
 // credentials in URLs hidden.
 import { createHash } from 'node:crypto';
+import { lstat, stat } from 'node:fs/promises';
+import path from 'node:path';
 import { FILTER_KEYS, isWslRoot, repositoryFilterKeys } from './git-status';
 import type { GitResult, GitRunner } from './git-runner';
 import { isSafeRelative, parseNumstat, parseWslUnc } from './git-worktree';
@@ -55,6 +57,35 @@ const failed = (r: GitResult | null, code: ScErrorCode = 'GIT_FAILED') =>
   r === null ? fail('GIT_NOT_FOUND') : r.timedOut ? fail('TIMEOUT') : fail(code, gitDetail(r.stderr));
 
 const lit = (p: string) => `:(literal)${p}`;
+
+/**
+ * Names Windows may read as another name, or not find at all though they exist (Linux allows them):
+ * reserved and control characters, the private-use ones that stand in for those, undecodable
+ * bytes, and a final dot or space.
+ */
+const INEXACT_NAME = /[<>:"|?*\u0000-\u001f\ue000-\uf8ff\ufffd]|[. ]$/;
+
+/**
+ * Nothing is at `file` (a checked relative path) under `top`, and each folder on the way is a real
+ * folder (not a file or link) or missing too. False when that can't be checked.
+ */
+async function nothingAt(top: string, file: string): Promise<boolean> {
+  const parts = file.split('/');
+  if (parts.some((p) => INEXACT_NAME.test(p))) return false;
+  // "Missing" below means something only when the repository's own folder is there.
+  if (!(await stat(top).catch(() => null))?.isDirectory()) return false;
+  let at = top;
+  for (let i = 0; i < parts.length; i++) {
+    at = path.join(at, parts[i]!);
+    try {
+      const s = await lstat(at);
+      if (i === parts.length - 1 || !s.isDirectory()) return false;
+    } catch (e) {
+      return (e as NodeJS.ErrnoException).code === 'ENOENT';
+    }
+  }
+  return false;
+}
 
 function kindOf(letter: string): ScFileKind {
   switch (letter) {
@@ -203,6 +234,7 @@ export class SourceControlService {
     const entry = s.status.unstaged.find((f) => f.path === file);
     if (!entry || entry.kind === 'conflicted') return fail('NOT_CHANGED');
     const key = await this.discardKey(this.gitFor(root)!, s.status.top, entry);
+    if (key === null) return fail('GIT_FAILED');
     return { ok: true, preview: { path: entry.path, action: entry.kind === 'untracked' ? 'delete' : 'restore', key } };
   }
 
@@ -211,8 +243,10 @@ export class SourceControlService {
     return this.write(root, async (git, s) => {
       const entry = s.unstaged.find((f) => f.path === file);
       if (!entry || entry.kind === 'conflicted') return 'NOT_CHANGED';
-      if (typeof confirmedKey !== 'string' || confirmedKey !== (await this.discardKey(git, s.top, entry))) return 'STALE';
-      return entry.kind === 'untracked' ? git.run(s.top, ['clean', '-f', '-q', '--', lit(entry.path)]) : git.run(s.top, ['checkout', '-q', '--', lit(entry.path)]);
+      const key = await this.discardKey(git, s.top, entry);
+      if (key === null) return 'GIT_FAILED';
+      if (confirmedKey !== key) return 'STALE';
+      return entry.kind === 'untracked' ? git.run(s.top, ['clean', '-f', '-q', '--', lit(entry.path)]) : git.run(s.top, ['checkout', '-q', '--', lit(entry.path)], { transports: true });
     });
   }
 
@@ -261,10 +295,10 @@ export class SourceControlService {
       root,
       async (git, s) => {
         if (!s.branch) return 'DETACHED';
-        if (s.upstream) return git.run(s.top, ['push', '--quiet'], { timeoutMs: SC_WRITE_TIMEOUT_MS });
+        if (s.upstream) return git.run(s.top, ['push', '--quiet'], { timeoutMs: SC_WRITE_TIMEOUT_MS, transports: true });
         const t = setUpstream as Partial<ScPushTarget> | undefined;
         if (!t || t.branch !== s.branch || t.remote !== (await this.defaultRemote(git, s.top, s.branch))) return 'NO_UPSTREAM';
-        return git.run(s.top, ['push', '--quiet', '-u', '--', t.remote!, `refs/heads/${s.branch}:refs/heads/${s.branch}`], { timeoutMs: SC_WRITE_TIMEOUT_MS });
+        return git.run(s.top, ['push', '--quiet', '-u', '--', t.remote!, `refs/heads/${s.branch}:refs/heads/${s.branch}`], { timeoutMs: SC_WRITE_TIMEOUT_MS, transports: true });
       },
       'PUSH_FAILED',
     );
@@ -278,7 +312,7 @@ export class SourceControlService {
         if (!s.branch) return 'DETACHED';
         if (!s.upstream) return 'NO_UPSTREAM';
         if (s.operation) return 'OPERATION_IN_PROGRESS';
-        const r = await git.run(s.top, ['pull', '--quiet', '--ff-only', '--no-rebase'], { timeoutMs: SC_WRITE_TIMEOUT_MS });
+        const r = await git.run(s.top, ['pull', '--quiet', '--ff-only', '--no-rebase'], { timeoutMs: SC_WRITE_TIMEOUT_MS, transports: true });
         if (r && r.code !== 0 && /not possible to fast-forward|diverg/i.test(r.stderr)) return 'PULL_DIVERGED';
         return r;
       },
@@ -375,10 +409,17 @@ export class SourceControlService {
     return files;
   }
 
-  /** The file as it is now: its kind and the hash of its content (a file deleted from the folder: none). */
-  private async discardKey(git: GitRunner, top: string, f: ScFile): Promise<string> {
+  /**
+   * The file as it is now: its kind and the hash of its content (a file deleted from the folder:
+   * none). Null when the content can't be read, or something else is where a deleted file was:
+   * then nothing is discarded.
+   */
+  private async discardKey(git: GitRunner, top: string, f: ScFile): Promise<string | null> {
+    // Git also lists a file as deleted when a folder replaced it; restoring it would delete that folder.
+    if (f.kind === 'deleted' && !(await nothingAt(top, f.path))) return null;
     const h = f.kind === 'deleted' ? null : await git.run(top, ['--no-optional-locks', 'hash-object', '--no-filters', '--', f.path]);
-    const id = h?.code === 0 ? h.stdout.trim() : 'none';
+    const id = f.kind === 'deleted' ? 'none' : h?.code === 0 ? h.stdout.trim() : '';
+    if (id !== 'none' && !/^([0-9a-f]{40}|[0-9a-f]{64})$/.test(id)) return null;
     return createHash('sha256').update(`${f.path}\0${f.kind}\0${id}`).digest('hex').slice(0, 32);
   }
 

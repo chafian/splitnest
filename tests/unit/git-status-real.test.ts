@@ -156,7 +156,8 @@ describe.skipIf(!git)('Git status against a real repository', { timeout: 30_000 
     // A separate repository with a filter set in its own config, added as a submodule.
     const sub = mkdtempSync(path.join(tmpdir(), 'tw-git-sub-'));
     const marker = path.join(sub, 'sub-filter-ran.txt');
-    const opts = { timeoutMs: 20_000, env };
+    // Setup, control and cleanup only (adding a submodule clones it); read() uses `env`.
+    const opts = { timeoutMs: 20_000, env: gitEnv(process.env, { transports: true }) };
     const sg = async (cwd: string, ...args: string[]) => {
       const r = await runFile(git!, ['-C', cwd, '-c', 'user.name=Test', '-c', 'user.email=test@example.invalid', '-c', 'commit.gpgsign=false', '-c', 'protocol.file.allow=always', ...args], opts);
       if (r.code !== 0) throw new Error(`git ${args.join(' ')}: ${r.stderr.toString()}`);

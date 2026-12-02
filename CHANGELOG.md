@@ -7,6 +7,14 @@ All notable changes to SplitNest. Release notes on GitHub are taken from the sec
 - **Folder tracking**: a terminal's tab tooltip follows `cd` in Windows PowerShell and WSL bash (PowerShell 7 uses the same code but has not been tested). From Enter until the next prompt it says *Folder at the last prompt*, so an old folder is never called the current one. Your profile and `.bashrc` aren't changed, custom prompts keep working, and the folder isn't logged or saved by this. If a prompt tool or `.bashrc` replaces SplitNest's prompt code, the folder isn't followed.
 - **Terminal background** (Settings › Appearance, off by default): *Dust* adds a faint, still pattern over every terminal in the theme's own colour. It applies at once to open terminals, ignores the mouse, stays faint enough to keep text readable in every theme, and is hidden when Windows asks for more contrast.
 
+## 0.5.1 (2026-12-02)
+
+Security fixes for opening projects you don't trust. Please update.
+
+- **Safer Git checks**: more protection when SplitNest checks a project with Git: in the sidebar, Source Control and agent tasks, in Windows and WSL. Keep Git up to date too: some of the protection needs Git 2.38 or newer.
+- **Safer discard**: Source Control doesn't discard a file if it can't check the file's current content, and doesn't restore a deleted file over something that is there now.
+- **Still be careful**: don't open projects from people you don't trust, such as a downloaded ZIP that contains a `.git` folder. These fixes don't cover every risk, and more protection is planned.
+
 ## 0.5.0 (2026-11-18)
 
 See what each agent session costs: context, tokens, working time and API-equivalent cost for Claude Code, Codex and Gemini CLI, right in the pane.

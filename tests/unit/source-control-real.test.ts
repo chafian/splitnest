@@ -1,18 +1,18 @@
 // Source Control against real Git in temporary repositories (skipped when git.exe is not on PATH):
 // status groups, stage and unstage, diffs, commit (and a refusing hook), push with upstream setup to
 // a local bare repository, fast-forward pull and its refusal, and discard with its key.
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync, existsSync } from 'node:fs';
+import { lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync, existsSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import { runFile } from '../../src/main/exec';
-import { createWindowsGitRunner } from '../../src/main/git-runner';
+import { createWindowsGitRunner, type GitResult } from '../../src/main/git-runner';
 import { gitEnv } from '../../src/main/git-status';
 import { fileExists, findOnPath } from '../../src/main/shells';
 import { gitDetail, parsePorcelainV2, SourceControlService } from '../../src/main/source-control';
 
 const git = await findOnPath('git.exe', process.env, fileExists);
-const env = gitEnv(process.env);
+const env = gitEnv(process.env, { transports: true });
 const runner = createWindowsGitRunner({ run: runFile, findGit: async () => git, env: process.env, home: os.homedir() });
 const sc = new SourceControlService({ git: runner });
 const work = realpathSync.native(mkdtempSync(path.join(os.tmpdir(), 'tw-sc-')));
@@ -208,6 +208,87 @@ describe.skipIf(!git)('source control with real Git', { timeout: 30_000 }, () =>
     expect((await sc.discard(repo, 'scratch.txt', pn.ok ? pn.preview.key : '')).ok).toBe(true);
     expect(existsSync(path.join(repo, 'scratch.txt'))).toBe(false);
     expect(await sc.discard(repo, 'b.txt', 'x')).toMatchObject({ ok: false, error: { code: 'NOT_CHANGED' } });
+  });
+
+  it('discards nothing when the file’s content can’t be read; a deleted file is still restored', async () => {
+    const repo = await newRepo();
+    writeFileSync(path.join(repo, 'a.txt'), 'oops\n');
+    writeFileSync(path.join(repo, 'scratch.txt'), 'temp\n');
+    rmSync(path.join(repo, 'b.txt'));
+    let hash: GitResult | null = null;
+    const calls: string[][] = [];
+    const unreadable = new SourceControlService({
+      git: {
+        ...runner,
+        run: async (cwd, args, options) => {
+          calls.push(args);
+          return args.includes('hash-object') ? hash : runner.run(cwd, args, options);
+        },
+      },
+    });
+    const refused = { ok: false, error: { code: 'GIT_FAILED' } };
+    for (hash of [null, { code: 128, stdout: '', stderr: '', timedOut: false }, { code: null, stdout: '', stderr: '', timedOut: true }, { code: 0, stdout: '', stderr: '', timedOut: false }]) {
+      for (const file of ['a.txt', 'scratch.txt']) {
+        expect(await unreadable.discardPreview(repo, file)).toMatchObject(refused);
+        const real = await sc.discardPreview(repo, file);
+        expect(await unreadable.discard(repo, file, real.ok ? real.preview.key : '')).toMatchObject(refused);
+      }
+    }
+    expect(calls.some((a) => a.includes('checkout') || a.includes('clean'))).toBe(false);
+    expect(readFileSync(path.join(repo, 'a.txt'), 'utf8')).toBe('oops\n');
+    expect(readFileSync(path.join(repo, 'scratch.txt'), 'utf8')).toBe('temp\n');
+    // A deleted file has no content to check.
+    const gone = await unreadable.discardPreview(repo, 'b.txt');
+    expect((await unreadable.discard(repo, 'b.txt', gone.ok ? gone.preview.key : '')).ok).toBe(true);
+    expect(readFileSync(path.join(repo, 'b.txt'), 'utf8')).toBe('bee\n');
+  });
+
+  it('a deleted file isn’t restored over what is there now; missing folders are made again', async () => {
+    const repo = await newRepo();
+    const at = (...p: string[]) => path.join(repo, ...p);
+    for (const d of ['one', 'two', 'three/deep']) {
+      mkdirSync(at(d), { recursive: true });
+      writeFileSync(at(d, 'f.txt'), 'tracked\n');
+    }
+    await g(repo, 'add', '.');
+    await g(repo, 'commit', '-q', '-m', 'folders');
+    const refused = { ok: false, error: { code: 'GIT_FAILED' } };
+    const key = async (file: string) => {
+      const r = await sc.discardPreview(repo, file);
+      if (!r.ok) throw new Error(r.error.code);
+      return r.preview.key;
+    };
+
+    // After the preview, a folder with files in it takes the file's place.
+    rmSync(at('a.txt'));
+    const a = await key('a.txt');
+    mkdirSync(at('a.txt'));
+    writeFileSync(at('a.txt', 'mine.txt'), 'keep\n');
+    expect(await sc.discard(repo, 'a.txt', a)).toMatchObject(refused);
+    expect(await sc.discardPreview(repo, 'a.txt')).toMatchObject(refused);
+    expect(readFileSync(at('a.txt', 'mine.txt'), 'utf8')).toBe('keep\n');
+
+    // A file takes its folder's place.
+    rmSync(at('one'), { recursive: true });
+    const one = await key('one/f.txt');
+    writeFileSync(at('one'), 'keep\n');
+    expect(await sc.discard(repo, 'one/f.txt', one)).toMatchObject(refused);
+    expect(readFileSync(at('one'), 'utf8')).toBe('keep\n');
+
+    // A link takes its folder's place.
+    rmSync(at('two'), { recursive: true });
+    const two = await key('two/f.txt');
+    const elsewhere = path.join(path.dirname(repo), 'elsewhere');
+    mkdirSync(elsewhere);
+    symlinkSync(elsewhere, at('two'), 'junction');
+    expect(await sc.discard(repo, 'two/f.txt', two)).toMatchObject(refused);
+    expect(lstatSync(at('two')).isSymbolicLink()).toBe(true);
+    expect(existsSync(path.join(elsewhere, 'f.txt'))).toBe(false);
+
+    // Nothing in the way: restored, with its missing folders.
+    rmSync(at('three'), { recursive: true });
+    expect((await sc.discard(repo, 'three/deep/f.txt', await key('three/deep/f.txt'))).ok).toBe(true);
+    expect(readFileSync(at('three', 'deep', 'f.txt'), 'utf8')).toBe('tracked\n');
   });
 
   it('a new repository without commits: stages, unstages and makes the first commit', async () => {

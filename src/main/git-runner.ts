@@ -8,8 +8,12 @@
 // the user's home folder or a drive root from a folder below it. Unlike the status check, task
 // commands change the repository (worktree add/remove, branches), so the repository's hooks run as
 // they would for the same command typed in a terminal.
+//
+// Git can't reach any remote (NO_TRANSPORT in git-status.ts) unless a command asks for it with
+// `transports`. Only actions the user starts may: push, pull, and those that write files into a
+// folder (a new task's worktree, discard, merge).
 import type { Runner } from './exec';
-import { gitEnv, withCeiling } from './git-status';
+import { gitEnv, NO_TRANSPORT, SAFE_SETTINGS, withCeiling } from './git-status';
 import { fromGitPath, parseGitVersion, parseWslUnc, wslUnc } from './git-worktree';
 import { decodeWslOutput } from './wsl';
 
@@ -22,11 +26,17 @@ export interface GitResult {
   overflow?: boolean;
 }
 
+export interface GitRunOptions {
+  timeoutMs?: number;
+  /** Git may reach remotes (see above). */
+  transports?: boolean;
+}
+
 export interface GitRunner {
   /** Which Git this is: Windows' git.exe, or a WSL distribution's own Git. */
   readonly side: 'windows' | 'wsl';
   /** Runs `git -C <cwd> <args>`; `cwd` is a Windows path (a WSL one is mapped). Null when Git isn't installed. */
-  run(cwd: string, args: string[], options?: { timeoutMs?: number }): Promise<GitResult | null>;
+  run(cwd: string, args: string[], options?: GitRunOptions): Promise<GitResult | null>;
   /** A Windows path as this Git takes it in an argument. */
   toGit(windowsPath: string): string;
   /** A path as this Git prints it, in Windows form. */
@@ -54,14 +64,15 @@ export function createWindowsGitRunner(deps: WindowsGitDeps): GitRunner {
   let git: Promise<string | null> | null = null;
   let version: Promise<[number, number, number] | null> | null = null;
   const base = gitEnv(deps.env);
+  const withTransports = gitEnv(deps.env, { transports: true });
   const exe = () => (git ??= deps.findGit().catch(() => null));
 
   const run: GitRunner['run'] = async (cwd, args, options) => {
     const file = await exe();
     if (!file) return null;
-    const r = await deps.run(file, ['-c', 'core.fsmonitor=false', '-c', 'core.quotepath=off', '-C', cwd, ...args], {
+    const r = await deps.run(file, ['-c', 'core.fsmonitor=false', '-c', 'core.quotepath=off', ...SAFE_SETTINGS, '-C', cwd, ...args], {
       timeoutMs: options?.timeoutMs ?? GIT_TIMEOUT_MS,
-      env: withCeiling(base, cwd, deps.home),
+      env: withCeiling(options?.transports ? withTransports : base, cwd, deps.home),
     });
     return { code: r.code, stdout: r.stdout.toString('utf8'), stderr: r.stderr.toString('utf8'), timedOut: r.timedOut, ...(r.overflow ? { overflow: true } : {}) };
   };
@@ -98,6 +109,10 @@ export interface WslGitDeps {
   host: string;
 }
 
+/** For `env` inside the distribution, where Windows variables don't arrive. */
+const WSL_ENV = ['LC_ALL=C', 'LANGUAGE=C', 'GIT_TERMINAL_PROMPT=0', 'GIT_OPTIONAL_LOCKS=0'];
+const WSL_NO_TRANSPORT = Object.entries(NO_TRANSPORT).map(([k, v]) => `${k}=${v}`);
+
 /**
  * A WSL distribution's own Git, for repositories stored inside it: `wsl.exe --distribution <d>
  * --exec env LC_ALL=C … git -C <linux path> …`, structured arguments only (no shell). Windows
@@ -112,13 +127,13 @@ export function createWslGitRunner(deps: WslGitDeps): GitRunner {
     // Only folders of this distribution; anything else becomes a path Git can't find.
     return loc && loc.distro.toLowerCase() === deps.distro.toLowerCase() ? loc.linuxPath : '/nonexistent/splitnest';
   };
-  const exec = async (args: string[], timeoutMs: number): Promise<GitResult> => {
+  const exec = async (args: string[], timeoutMs: number, transports = false): Promise<GitResult> => {
     // Stopping wsl.exe doesn't stop the Git inside Linux, so Git runs under coreutils `timeout` there
     // (TERM, then KILL 10 s later), and wsl.exe gets a little longer than that.
     const seconds = Math.max(1, Math.ceil(timeoutMs / 1000));
     const r = await deps.run(
       deps.wslExe,
-      ['--distribution', deps.distro, '--exec', 'env', 'LC_ALL=C', 'LANGUAGE=C', 'GIT_TERMINAL_PROMPT=0', 'GIT_OPTIONAL_LOCKS=0', 'timeout', '-k', '10', String(seconds), 'git', ...args],
+      ['--distribution', deps.distro, '--exec', 'env', ...WSL_ENV, ...(transports ? [] : WSL_NO_TRANSPORT), 'timeout', '-k', '10', String(seconds), 'git', ...args],
       { timeoutMs: timeoutMs + 20_000, env: { ...process.env, WSL_UTF8: '1' } },
     );
     // 124: `timeout` stopped it; 137: it had to be killed.
@@ -130,7 +145,7 @@ export function createWslGitRunner(deps: WslGitDeps): GitRunner {
     // Git (or bash, for batches) isn't installed in the distribution: `timeout`/`env` can't run it (126/127); or no such distribution.
     ((r.code === 126 || r.code === 127) && /^(env|timeout): .*(git|bash)/m.test(r.stderr)) || /WSL_E_DISTRO_NOT_FOUND/.test(r.stderr);
   const run: GitRunner['run'] = async (cwd, args, options) => {
-    const r = await exec(['-c', 'core.fsmonitor=false', '-c', 'core.quotepath=off', '-C', toGit(cwd), ...args], options?.timeoutMs ?? GIT_TIMEOUT_MS);
+    const r = await exec(['-c', 'core.fsmonitor=false', '-c', 'core.quotepath=off', ...SAFE_SETTINGS, '-C', toGit(cwd), ...args], options?.timeoutMs ?? GIT_TIMEOUT_MS, options?.transports === true);
     return missing(r) ? null : r;
   };
   let noBash = false;
@@ -158,7 +173,7 @@ export function createWslGitRunner(deps: WslGitDeps): GitRunner {
       const seconds = Math.ceil(timeoutMs / 1000);
       const r = await deps.run(
         deps.wslExe,
-        ['--distribution', deps.distro, '--exec', 'env', 'LC_ALL=C', 'LANGUAGE=C', 'GIT_TERMINAL_PROMPT=0', 'GIT_OPTIONAL_LOCKS=0', 'timeout', '-k', '10', String(seconds), 'bash', '-c', BATCH_SCRIPT, 'bash', ...argv],
+        ['--distribution', deps.distro, '--exec', 'env', ...WSL_ENV, ...WSL_NO_TRANSPORT, 'timeout', '-k', '10', String(seconds), 'bash', '-c', BATCH_SCRIPT, 'bash', ...argv],
         { timeoutMs: timeoutMs + 20_000, env: { ...process.env, WSL_UTF8: '1' } },
       );
       const stderr = decodeWslOutput(r.stderr);
@@ -182,7 +197,7 @@ export const BATCH_SCRIPT = [
   "trap 'rm -f \"$tmp\"' EXIT",
   'while [ "$#" -gt 0 ]; do',
   '  n=$1; shift',
-  '  git -c core.fsmonitor=false -c core.quotepath=off -C "$dir" "${@:1:$n}" >"$tmp" 2>/dev/null',
+  `  git -c core.fsmonitor=false -c core.quotepath=off ${SAFE_SETTINGS.join(' ')} -C "$dir" "\${@:1:$n}" >"$tmp" 2>/dev/null`,
   '  code=$?',
   '  shift "$n"',
   '  printf \'%s %s\n\' "$code" "$(( $(wc -c <"$tmp") ))"',
