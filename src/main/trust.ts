@@ -29,7 +29,11 @@ const MAX_ENTRIES = 2000;
 export function folderKey(p: string): string {
   let n = path.win32.normalize(p.replace(/\//g, '\\'));
   while (n.length > 3 && n.endsWith('\\') && path.win32.parse(n).root !== n) n = n.slice(0, -1);
-  return n.toLowerCase();
+  // Windows drives ignore letter case; a network or WSL share ignores it only in its server and share
+  // names (\\wsl.localhost\Ubuntu): the folders inside can be case-sensitive (Linux), so they keep it.
+  const root = path.win32.parse(n).root;
+  if (!root.startsWith('\\\\')) return n.toLowerCase();
+  return root.toLowerCase() + n.slice(root.length);
 }
 
 interface TrustFile {

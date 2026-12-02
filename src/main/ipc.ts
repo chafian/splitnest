@@ -244,8 +244,11 @@ export function registerIpc(ctx: IpcContext): void {
   });
 
   const isTrusted = (w: Workspace) => ctx.trust.trusted(trustFolderOf(w));
-  /** A decision changed: Git status and task summaries follow it, and the page asks for the new states. */
+  /** A decision changed: Git status, task summaries and the folder watch follow it, and the page asks for the new states. */
   const trustChanged = () => {
+    const watched = ctx.taskWatcher.watching;
+    const w = watched ? ctx.store.getWorkspace(watched) : undefined;
+    if (watched && !(w && isTrusted(w))) ctx.taskWatcher.set(null);
     ctx.gitStatus.sync();
     ctx.taskSummaries.sync();
     sendTrustChanged();
