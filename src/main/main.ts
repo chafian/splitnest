@@ -13,6 +13,7 @@ import { PRODUCT } from '../shared/product';
 import type { SessionEvent } from '../shared/types';
 import { runFile } from './exec';
 import { registerIpc } from './ipc';
+import { TrustStore, trustFolderOf } from './trust';
 import { createLaunchResolver, isDirectory, ShellCache } from './launch-resolver';
 import { createLogger } from './logger';
 import { PtyHostClient } from './pty-host-client';
@@ -78,6 +79,12 @@ if (!userDataArg && !selfTestArg && !existsSync(stateFile)) {
   }
 }
 const store = new StateStore(stateFile, log);
+// Project trust: Git runs by itself only in folders the user trusts (see trust.ts).
+const trust = new TrustStore(path.join(app.getPath('userData'), 'trust.json'));
+const trustedWorkspace = (id: string) => {
+  const w = store.getWorkspace(id);
+  return !!w && trust.trusted(trustFolderOf(w));
+};
 const shells = new ShellCache({ env: process.env, exists: fileExists, run: runFile });
 // Pasted images (see paste.ts). E2E runs use their own folder (development builds only).
 const paste = createPasteService({
@@ -274,6 +281,7 @@ const gitStatus = new GitStatusService({
   findGit: () => findOnPath('git.exe', process.env, fileExists),
   workspaces: () => store.state.workspaces,
   enabled: () => store.state.settings.showGitStatus,
+  allowed: trustedWorkspace,
   home: os.homedir(),
   publish: (workspaceId, status) => {
     const contents = mainWindow?.webContents;
@@ -300,6 +308,7 @@ const sourceControl = new SourceControlService({
 // Sidebar numbers of agent tasks, computed after each Git status check of a task's workspace.
 const taskSummaries = new TaskSummaries({
   summarize: async (task) => {
+    if (!trust.trusted(task.repoRoot)) return null;
     const r = await tasks.summary(task);
     return r.ok ? r.summary : null;
   },
@@ -311,9 +320,13 @@ const taskSummaries = new TaskSummaries({
   },
 });
 // The folder of the task whose Changes panel is on screen: changes there trigger a Git status check.
-const taskWatcher = new TaskFolderWatcher({
+const taskWatcher: TaskFolderWatcher = new TaskFolderWatcher({
   changed: (workspaceId) => gitStatus.request(workspaceId),
-  ignored: (folder) => tasks.ignoredEntries(folder),
+  // Git runs only while the watched workspace's project is trusted (the watch stops when it isn't).
+  ignored: async (folder): Promise<string[]> => {
+    const id: string | null = taskWatcher.watching;
+    return id && trustedWorkspace(id) ? tasks.ignoredEntries(folder) : [];
+  },
 });
 // Development-only: E2E checks count Git checks (how often terminal output causes one).
 if (!app.isPackaged && process.env.TW_E2E === '1') {
@@ -700,6 +713,8 @@ void app.whenReady().then(async () => {
     notifications,
     paste,
     sourceControl,
+    trust,
+    home: os.homedir(),
     updates: {
       status: () => updater.status(),
       setPrefs: (prefs) => {
@@ -732,6 +747,7 @@ void app.whenReady().then(async () => {
         }
       : (url) => shell.openExternal(url),
     e2ePickFolder: !app.isPackaged ? process.env.TW_E2E_PICK_FOLDER : undefined,
+    e2eTrustPicked: !app.isPackaged && process.env.TW_E2E_ASK_TRUST !== '1',
   });
   host.start();
   agentMonitor.start();

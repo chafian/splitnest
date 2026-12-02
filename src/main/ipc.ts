@@ -12,6 +12,7 @@ import {
   type Result,
   type StatFileResult,
   type WriteFileRequest,
+  type Workspace,
   type WriteFileResult,
 } from '../shared/types';
 import { listDirectory, resolveInsideRoot } from './file-explorer';
@@ -25,7 +26,9 @@ import type { TaskFolderWatcher } from './task-watch';
 import { taskRecordKey } from '../shared/tasks';
 import type { NotificationService } from './notifications';
 import type { PasteService } from './paste';
-import type { SourceControlService } from './source-control';
+import { scFailure, type SourceControlService } from './source-control';
+import { hasRepositoryMarker, trustFolderOf, type TrustStore } from './trust';
+import type { TrustState } from '../shared/trust';
 import { parseUpdatePrefs, type UpdatePrefs, type UpdateStatus } from '../shared/updates';
 import { isAbsoluteWindowsPath, isAllowedExternalUrl, isId, parsePersistedState, parseWindowTheme } from '../shared/validation';
 import type { ShellCache } from './launch-resolver';
@@ -58,6 +61,10 @@ export interface IpcContext {
   notifications: NotificationService;
   paste: PasteService;
   sourceControl: SourceControlService;
+  /** Which project folders the user trusts: Git runs by itself only there (src/main/trust.ts). */
+  trust: TrustStore;
+  /** The user's home folder (where the search for a .git entry stops). */
+  home: string;
   updates: {
     status(): UpdateStatus;
     setPrefs(prefs: UpdatePrefs): void;
@@ -70,6 +77,8 @@ export interface IpcContext {
   resolveSaveAll(id: number, result: { ok: boolean; failed: number }): void;
   /** Development-only automation hook: `|`-separated folders returned instead of showing the dialog. */
   e2ePickFolder?: string;
+  /** Development-only: folders from e2ePickFolder are trusted at once (tests of the question turn it off). */
+  e2eTrustPicked?: boolean;
 }
 
 const MAX_CLIPBOARD_CHARS = 4 * 1024 * 1024;
@@ -90,6 +99,10 @@ export function registerIpc(ctx: IpcContext): void {
     return ok;
   };
 
+  function sendTrustChanged(): void {
+    const win = ctx.getWindow();
+    if (win && !win.isDestroyed()) win.webContents.send(IPC.trustChanged);
+  }
   const handle = <T>(channel: string, fn: (event: IpcMainInvokeEvent, ...args: unknown[]) => Promise<T> | T) => {
     ipcMain.handle(channel, async (event, ...args) => {
       if (!trusted(event)) throw new Error('forbidden');
@@ -105,6 +118,8 @@ export function registerIpc(ctx: IpcContext): void {
 
   handle(IPC.loadState, async () => {
     const result = await ctx.store.load();
+    // Before any Git check: the first start with trust.json trusts the workspaces already listed.
+    await ctx.trust.load(() => result.state.workspaces.map(trustFolderOf));
     for (const w of result.state.workspaces) {
       allowedRoots.add(rootKey(w.rootPath));
       if (w.task) knownTasks.add(taskRecordKey(w.task));
@@ -130,7 +145,10 @@ export function registerIpc(ctx: IpcContext): void {
         return { ok: false, error: { code: 'FORBIDDEN', message: 'tasks must be created by SplitNest' } };
       }
     }
+    const before = ctx.store.state.workspaces.map((w) => w.id).join('|');
     ctx.store.update(state);
+    // New or removed workspaces: the page asks for their trust states now that main knows them.
+    if (state.workspaces.map((w) => w.id).join('|') !== before) sendTrustChanged();
     // New or removed workspaces, or the Git status setting switched.
     ctx.gitStatus.sync();
     ctx.taskSummaries.sync();
@@ -140,7 +158,8 @@ export function registerIpc(ctx: IpcContext): void {
   const e2eQueue = ctx.e2ePickFolder ? ctx.e2ePickFolder.split('|').filter(Boolean) : [];
   handle(IPC.pickFolder, async (): Promise<PickFolderResult | null> => {
     let chosen: string | undefined;
-    if (e2eQueue.length > 0) {
+    const fromE2e = e2eQueue.length > 0;
+    if (fromE2e) {
       chosen = e2eQueue.shift();
     } else {
       const win = ctx.getWindow();
@@ -150,6 +169,7 @@ export function registerIpc(ctx: IpcContext): void {
     }
     if (!chosen || !isAbsoluteWindowsPath(chosen)) return null;
     allowedRoots.add(rootKey(chosen));
+    if (fromE2e && ctx.e2eTrustPicked) await ctx.trust.set(chosen, 'trusted');
     const base = path.win32.basename(chosen) || chosen;
     return { path: chosen, suggestedName: base.slice(0, 120) };
   });
@@ -223,6 +243,16 @@ export function registerIpc(ctx: IpcContext): void {
     return true;
   });
 
+  const isTrusted = (w: Workspace) => ctx.trust.trusted(trustFolderOf(w));
+  /** A decision changed: Git status, task summaries and the folder watch follow it, and the page asks for the new states. */
+  const trustChanged = () => {
+    const watched = ctx.taskWatcher.watching;
+    const w = watched ? ctx.store.getWorkspace(watched) : undefined;
+    if (watched && !(w && isTrusted(w))) ctx.taskWatcher.set(null);
+    ctx.gitStatus.sync();
+    ctx.taskSummaries.sync();
+    sendTrustChanged();
+  };
   const workspaceOf = (workspaceId: unknown) => (isId(workspaceId) ? ctx.store.getWorkspace(workspaceId) : undefined);
   const noWorkspace = { ok: false, error: { code: 'WORKSPACE_NOT_FOUND', message: 'The workspace no longer exists.' } } as const;
 
@@ -265,6 +295,34 @@ export function registerIpc(ctx: IpcContext): void {
     }
   });
 
+  // Project trust. Main keeps the decisions; the page shows them and asks to change one.
+  handle(IPC.trustStates, async () => {
+    const out: Record<string, TrustState> = {};
+    await Promise.all(
+      ctx.store.state.workspaces.map(async (w) => {
+        const folder = trustFolderOf(w);
+        out[w.id] = ctx.trust.decision(folder) ?? ((await hasRepositoryMarker(folder, ctx.home)) ? 'ask' : 'none');
+      }),
+    );
+    return out;
+  });
+  handle(IPC.trustSet, async (_event, workspaceId, decision) => {
+    const w = workspaceOf(workspaceId);
+    if (!w || (decision !== 'trusted' && decision !== 'restricted' && decision !== null)) return false;
+    await ctx.trust.set(trustFolderOf(w), decision);
+    ctx.log.info(`project trust: ${decision ?? 'forgotten'}`);
+    trustChanged();
+    return true;
+  });
+  handle(IPC.trustEntries, () => ctx.trust.entries());
+  handle(IPC.trustForget, async (_event, folder) => {
+    if (typeof folder !== 'string' || !ctx.trust.decision(folder)) return false;
+    await ctx.trust.set(folder, null);
+    ctx.log.info('project trust: forgotten');
+    trustChanged();
+    return true;
+  });
+
   // Git status: the page asks when the user looks at a workspace; ids are checked against main's list.
   on(IPC.gitRefresh, (_event, workspaceId) => {
     const workspace = workspaceOf(workspaceId);
@@ -276,7 +334,8 @@ export function registerIpc(ctx: IpcContext): void {
   const taskParent = (workspaceId: unknown) => {
     if (!ctx.store.state.settings.agentTasks) return taskFailure('DISABLED');
     const w = isId(workspaceId) ? ctx.store.getWorkspace(workspaceId) : undefined;
-    return w ? { ok: true as const, workspace: w } : taskFailure('WORKSPACE_NOT_FOUND');
+    if (!w) return taskFailure('WORKSPACE_NOT_FOUND');
+    return isTrusted(w) ? { ok: true as const, workspace: w } : taskFailure('NOT_TRUSTED');
   };
   handle(IPC.taskPreview, async (_event, workspaceId, name) => {
     const p = taskParent(workspaceId);
@@ -288,6 +347,8 @@ export function registerIpc(ctx: IpcContext): void {
     const r = await ctx.tasks.create(p.workspace.rootPath, name);
     if (r.ok) {
       knownTasks.add(taskRecordKey(r.task));
+      // A task's trust follows its repository: created from a trusted workspace, so trusted too.
+      if (!ctx.trust.trusted(r.task.repoRoot)) await ctx.trust.set(r.task.repoRoot, 'trusted');
       allowedRoots.add(rootKey(r.task.taskRoot));
       ctx.log.info('agent task created');
     } else ctx.log.warn(`agent task not created (${r.error.code})`);
@@ -317,7 +378,10 @@ export function registerIpc(ctx: IpcContext): void {
   const NO_WORKSPACE = { ok: false as const, error: { code: 'NOT_A_REPOSITORY' as const, message: 'This workspace isn’t known.' } };
   const sc = <T>(workspaceId: unknown, fn: (root: string) => Promise<T>) => {
     const root = scRoot(workspaceId);
-    return root ? fn(root) : Promise.resolve(NO_WORKSPACE);
+    if (!root) return Promise.resolve(NO_WORKSPACE);
+    // Checked here, before any Git runs: the workspace's project must be trusted.
+    if (!isTrusted(ctx.store.getWorkspace(workspaceId as string)!)) return Promise.resolve(scFailure('NOT_TRUSTED'));
+    return fn(root);
   };
   const pathsArg = (v: unknown) => (v === 'all' ? 'all' : Array.isArray(v) ? v.slice(0, 1001) : null);
   handle(IPC.scStatus, (_e, id) => sc(id, (root) => ctx.sourceControl.status(root)));
@@ -344,7 +408,7 @@ export function registerIpc(ctx: IpcContext): void {
     // A workspace main knows (a task only with agent tasks on): its folder, while its panel is shown.
     const w = isId(workspaceId) ? ctx.store.getWorkspace(workspaceId) : undefined;
     const folder = w?.task ? (ctx.store.state.settings.agentTasks ? w.task.worktreePath : null) : (w?.rootPath ?? null);
-    ctx.taskWatcher.set(w && folder ? { workspaceId: w.id, folder } : null);
+    ctx.taskWatcher.set(w && folder && isTrusted(w) ? { workspaceId: w.id, folder } : null);
   });
   handle(IPC.taskSummaries, () => (ctx.store.state.settings.agentTasks ? ctx.taskSummaries.all() : {}));
   handle(IPC.taskFinishCheck, async (_event, workspaceId) => {

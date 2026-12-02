@@ -79,6 +79,7 @@ const MESSAGES: Record<TaskErrorCode, string> = {
   WORKSPACE_NOT_FOUND: 'That workspace no longer exists.',
   GIT_NOT_FOUND: 'Git isn’t installed (git.exe wasn’t found on PATH).',
   NOT_A_REPOSITORY: 'This workspace folder isn’t in a Git repository, or Git refused to open it.',
+  NOT_TRUSTED: 'You haven’t said you trust this project, so SplitNest doesn’t run Git in it. Choose Trust in the sidebar or in Source Control.',
   BARE_REPOSITORY: 'Tasks need a repository with a working folder; this one is bare.',
   DETACHED_HEAD: 'Check out a branch first: no branch is checked out here, so there is nothing to merge a task back into.',
   NO_COMMITS: 'Make a first commit first: a task branch starts from the current commit.',

@@ -4301,3 +4301,64 @@ dialog::backdrop {
   padding-top: 8px;
   border-top: 1px solid var(--border);
 }
+
+/* Project trust: the question on a sidebar row, and the list in Settings → Workspaces. */
+.ws-item__trust {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 20px;
+  margin: 0 16px 8px;
+  padding: 0 6px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  line-height: 1;
+  cursor: pointer;
+}
+
+.ws-item__trust--ask {
+  border-color: color-mix(in srgb, var(--warning) 45%, var(--border));
+  background: var(--warning-soft);
+  color: var(--text);
+}
+
+.ws-item__trust:hover {
+  color: var(--text);
+  border-color: var(--text-muted);
+}
+
+.trust-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0 0 16px;
+  padding: 0;
+  list-style: none;
+}
+
+.trust-list__item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 10px;
+}
+
+.trust-list__folder {
+  overflow: hidden;
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.trust-list__decision {
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+
+.trust-list__decision--restricted {
+  color: var(--warning);
+}

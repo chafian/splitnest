@@ -68,6 +68,11 @@ ipcRenderer.on(IPC.gitStatus, (_event, payload: { workspaceId: string; status: G
   for (const listener of gitListeners) listener(payload);
 });
 
+const trustListeners = new Set<() => void>();
+ipcRenderer.on(IPC.trustChanged, () => {
+  for (const listener of trustListeners) listener();
+});
+
 let windowFocused = true;
 const focusListeners = new Set<(focused: boolean) => void>();
 ipcRenderer.on(IPC.windowFocus, (_event, focused: unknown) => {
@@ -197,6 +202,16 @@ const api: AppApi = {
     return () => summaryListeners.delete(listener);
   },
   taskDiscard: (workspaceId, confirmedKey) => ipcRenderer.invoke(IPC.taskDiscard, workspaceId, confirmedKey),
+  getTrustStates: () => ipcRenderer.invoke(IPC.trustStates),
+  setTrust: (workspaceId, decision) => ipcRenderer.invoke(IPC.trustSet, workspaceId, decision),
+  getTrustEntries: () => ipcRenderer.invoke(IPC.trustEntries),
+  forgetTrust: (folder) => ipcRenderer.invoke(IPC.trustForget, folder),
+  onTrustChanged: (listener) => {
+    trustListeners.add(listener);
+    return () => {
+      trustListeners.delete(listener);
+    };
+  },
   onGitStatus: (listener) => {
     gitListeners.add(listener);
     return () => {

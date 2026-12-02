@@ -17,7 +17,8 @@
 // owned by another user unless the user allowed them (`safe.directory`), and that is not
 // overridden. Nothing is logged: no paths, branch names or Git messages.
 //
-// When it runs (only while the setting is on):
+// When it runs (only while the setting is on, and only for workspaces whose project the user trusts,
+// see trust.ts):
 //   - right away when the user looks at a workspace: selects it, comes back to the window, or
 //     saves a file in it. Not twice within a second: a request inside that second schedules one
 //     check for the moment it ends (further requests meanwhile join it);
@@ -224,6 +225,8 @@ export interface GitStatusDeps {
   /** The workspaces as main has them (roots are main's own, never taken from the page). */
   workspaces(): { id: string; rootPath: string }[];
   enabled(): boolean;
+  /** Whether Git may run for this workspace (its project is trusted, see trust.ts). Absent: always. */
+  allowed?(workspaceId: string): boolean;
   /** A workspace's state changed (null: not shown). */
   publish(workspaceId: string, status: GitStatus | null): void;
   /** A check of this workspace just finished (also for WSL folders, whose status isn't read here). */
@@ -291,7 +294,14 @@ export class GitStatusService {
       }
       return;
     }
-    for (const w of list) if (!this.entries.has(w.id)) this.enqueue(w.id);
+    // Not (or no longer) trusted: nothing is shown, and no check runs (see root()).
+    for (const w of list) {
+      if (!this.deps.allowed || this.deps.allowed(w.id)) continue;
+      const had = this.entries.get(w.id)?.status;
+      this.forget(w.id);
+      if (had) this.deps.publish(w.id, null);
+    }
+    for (const w of list) if (!this.entries.has(w.id) && (!this.deps.allowed || this.deps.allowed(w.id))) this.enqueue(w.id);
   }
 
   /**
@@ -319,7 +329,7 @@ export class GitStatusService {
 
   /** Terminal output in this workspace (called for every chunk: only notes the time). */
   noteOutput(workspaceId: string): void {
-    if (this.disposed || !this.deps.enabled()) return;
+    if (this.disposed || !this.deps.enabled() || (this.deps.allowed && !this.deps.allowed(workspaceId))) return;
     const e = this.entry(workspaceId);
     const now = this.now();
     e.outputAt = now;
@@ -388,6 +398,7 @@ export class GitStatusService {
   }
 
   private root(id: string): string | null {
+    if (this.deps.allowed && !this.deps.allowed(id)) return null;
     return this.deps.workspaces().find((w) => w.id === id)?.rootPath ?? null;
   }
 

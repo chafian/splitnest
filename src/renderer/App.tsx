@@ -46,6 +46,7 @@ import { SourceControlPanel } from './features/tasks/SourceControlPanel';
 import { taskShells, wslDistroOf } from './features/tasks/task-text';
 import { FinishTaskDialog, type BranchResult, type FinishOutcome } from './features/tasks/FinishTaskDialog';
 import type { TaskError, TaskSummary } from '../shared/tasks';
+import { TRUST_TEXT, type TrustState } from '../shared/trust';
 import { canAddPane, canAddTab, initialState, reducer } from './features/workspaces/workspace-state';
 
 const uid = () => crypto.randomUUID();
@@ -218,6 +219,42 @@ export function App() {
     };
   }, []);
 
+  // Project trust per workspace (main decides; see main/trust.ts). Asked again when the list or the
+  // workspace on screen changes (a .git folder may have appeared), and after every decision.
+  const [trustStates, setTrustStates] = useState<ReadonlyMap<string, TrustState>>(() => new Map());
+  const reloadTrust = useCallback(() => {
+    void api.getTrustStates().then((all) => setTrustStates(new Map(Object.entries(all))));
+  }, []);
+  useEffect(() => api.onTrustChanged(reloadTrust), [reloadTrust]);
+  const workspaceIds = state.workspaces.map((w) => w.id).join('|');
+  useEffect(() => {
+    if (loaded) reloadTrust();
+  }, [loaded, workspaceIds, state.activeWorkspaceId, reloadTrust]);
+  const askTrust = useCallback(
+    (id: string) => {
+      const w = stateRef.current.workspaces.find((x) => x.id === id);
+      if (!w) return;
+      setConfirm({
+        title: TRUST_TEXT.question,
+        message: TRUST_TEXT.explain,
+        detail: w.task ? w.task.repoRoot : w.rootPath,
+        confirmLabel: 'Trust',
+        onConfirm: () => void api.setTrust(id, 'trusted'),
+        extra: { label: 'Don’t trust', run: () => void api.setTrust(id, 'restricted') },
+      });
+    },
+    [],
+  );
+  // A workspace on screen whose project hasn't been decided yet: asked once per session.
+  const askedTrust = useRef(new Set<string>());
+  const activeTrust = state.activeWorkspaceId ? trustStates.get(state.activeWorkspaceId) : undefined;
+  useEffect(() => {
+    const id = state.activeWorkspaceId;
+    if (!id || activeTrust !== 'ask' || askedTrust.current.has(id)) return;
+    askedTrust.current.add(id);
+    askTrust(id);
+  }, [state.activeWorkspaceId, activeTrust, askTrust]);
+
   // The user looks at a workspace: its Git state is checked now (main limits how often).
   useEffect(() => {
     if (loaded && state.settings.showGitStatus && state.activeWorkspaceId) api.refreshGit(state.activeWorkspaceId);
@@ -311,7 +348,7 @@ export function App() {
 
   const activeWorkspace = state.workspaces.find((w) => w.id === state.activeWorkspaceId) ?? null;
   /** A normal workspace in a Git repository (the sidebar shows its branch), or a folder inside WSL. */
-  const hasSourceControl = (w: Workspace) => !w.task && (gitStatuses.has(w.id) || !!wslDistroOf(w.rootPath));
+  const hasSourceControl = (w: Workspace) => !w.task && trustStates.get(w.id) === 'trusted' && (gitStatuses.has(w.id) || !!wslDistroOf(w.rootPath));
   // Source Control: bumped when a workspace's repository may have changed (diff tabs read again).
   const [scVersions, setScVersions] = useState<ReadonlyMap<string, number>>(new Map());
   const bumpScVersion = useCallback((id: string) => setScVersions((m) => new Map(m).set(id, (m.get(id) ?? 0) + 1)), []);
@@ -1432,6 +1469,8 @@ export function App() {
         liveCounts={liveCounts}
         agentCounts={agentCounts}
         gitStatuses={state.settings.showGitStatus ? gitStatuses : NO_GIT}
+        trustStates={trustStates}
+        onTrust={askTrust}
         ports={portsByWorkspace}
         usage={usageByWorkspace}
         onOpenPort={openPort}

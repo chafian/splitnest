@@ -21,6 +21,7 @@ export const SC_WRITE_TIMEOUT_MS = 5 * 60_000;
 
 const MESSAGES: Record<ScErrorCode, string> = {
   NOT_A_REPOSITORY: 'This folder isn’t in a Git repository.',
+  NOT_TRUSTED: 'You haven’t said you trust this project, so SplitNest doesn’t run Git in it. Choose Trust in the sidebar or in Source Control.',
   GIT_NOT_FOUND: 'Git wasn’t found. Install Git for Windows (git.exe on PATH), or Git inside WSL for a repository stored there.',
   WSL_UNAVAILABLE: 'This repository is inside WSL, and that distribution’s Git can’t be used.',
   CHANGES_NOT_CHECKED: 'This repository’s Git settings name filter programs (for example Git LFS), so SplitNest doesn’t compare its files. Use Git in a terminal.',
@@ -41,6 +42,7 @@ const MESSAGES: Record<ScErrorCode, string> = {
 };
 
 const fail = (code: ScErrorCode, detail?: string): { ok: false; error: ScError } => ({ ok: false, error: { code, message: MESSAGES[code], ...(detail ? { detail } : {}) } });
+export const scFailure = fail;
 
 /** The last lines of Git's error output, without credentials in URLs (`https://user:token@host`). */
 export function gitDetail(stderr: string): string | undefined {
