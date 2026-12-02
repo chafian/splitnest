@@ -35,6 +35,19 @@ describe('folderKey', () => {
     expect(folderKey('C:\\')).toBe('c:\\');
     expect(folderKey('\\\\wsl.localhost\\Ubuntu\\home\\me\\app')).toBe('\\\\wsl.localhost\\ubuntu\\home\\me\\app');
   });
+
+  it('keeps letter case inside a WSL or network share (Linux folders are case-sensitive)', () => {
+    expect(folderKey('\\\\WSL.localhost\\Ubuntu\\home\\me\\App\\')).toBe('\\\\wsl.localhost\\ubuntu\\home\\me\\App');
+    expect(folderKey('\\\\wsl.localhost\\Ubuntu\\home\\me\\App')).not.toBe(folderKey('\\\\wsl.localhost\\Ubuntu\\home\\me\\app'));
+  });
+
+  it('a decision for one WSL folder doesn’t cover another that differs only in letter case', async () => {
+    const { store } = memoryStore(JSON.stringify({ version: 1, folders: [] }));
+    await store.load(() => []);
+    await store.set('\\\\wsl.localhost\\Ubuntu\\home\\me\\app', 'trusted');
+    expect(store.trusted('\\\\wsl.localhost\\ubuntu\\home\\me\\app')).toBe(true);
+    expect(store.trusted('\\\\wsl.localhost\\Ubuntu\\home\\me\\APP')).toBe(false);
+  });
 });
 
 describe('TrustStore', () => {

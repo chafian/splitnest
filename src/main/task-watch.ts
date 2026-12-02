@@ -55,6 +55,11 @@ export class TaskFolderWatcher {
     this.now = deps.now ?? Date.now;
   }
 
+  /** The workspace whose folder is watched now, if any. */
+  get watching(): string | null {
+    return this.current?.workspaceId ?? null;
+  }
+
   /** Watches this task's folder from now on (null: none). Asking again for the same one changes nothing. */
   set(target: { workspaceId: string; folder: string } | null): void {
     if (target && this.current && this.current.workspaceId === target.workspaceId && this.current.folder === target.folder) return;

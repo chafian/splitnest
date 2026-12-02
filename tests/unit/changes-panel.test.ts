@@ -126,8 +126,10 @@ describe('the folder watch', () => {
     w.set({ workspaceId: 't2', folder: 'C:\\b' });
     expect(closed).toEqual(['C:\\a']);
     expect(w.count).toBe(1);
+    expect(w.watching).toBe('t2'); // what main checks when a trust decision changes
     w.set({ workspaceId: 't3', folder: '\\\\wsl.localhost\\Ubuntu\\home\\me\\app' });
     expect(w.count).toBe(0);
+    expect(w.watching).toBeNull();
     w.set(null);
     expect(w.count).toBe(0);
   });

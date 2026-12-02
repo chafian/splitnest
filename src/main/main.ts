@@ -320,9 +320,13 @@ const taskSummaries = new TaskSummaries({
   },
 });
 // The folder of the task whose Changes panel is on screen: changes there trigger a Git status check.
-const taskWatcher = new TaskFolderWatcher({
+const taskWatcher: TaskFolderWatcher = new TaskFolderWatcher({
   changed: (workspaceId) => gitStatus.request(workspaceId),
-  ignored: (folder) => tasks.ignoredEntries(folder),
+  // Git runs only while the watched workspace's project is trusted (the watch stops when it isn't).
+  ignored: async (folder): Promise<string[]> => {
+    const id: string | null = taskWatcher.watching;
+    return id && trustedWorkspace(id) ? tasks.ignoredEntries(folder) : [];
+  },
 });
 // Development-only: E2E checks count Git checks (how often terminal output causes one).
 if (!app.isPackaged && process.env.TW_E2E === '1') {
