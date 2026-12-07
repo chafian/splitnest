@@ -20,6 +20,11 @@ SplitNest is an **early release (v0.5)**: Windows 11 x64 only, and the installer
 - [Saved state and session cleanup](/docs/saved-state/): what is stored, and what is never stored.
 - [Troubleshooting and known limitations](/docs/troubleshooting/).
 
+## Guides
+
+- [How to resume a Claude Code session](/guides/resume-claude-code-session/)
+- [How to resume a Codex session](/guides/resume-codex-session/)
+
 ## More in the repository
 
 - [Architecture](https://github.com/chafian/splitnest/blob/main/docs/ARCHITECTURE.md): processes, IPC and security boundaries.
