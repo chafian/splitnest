@@ -14,7 +14,15 @@ const pages = [
   { href: '/docs/saved-state/', label: 'Saved state' },
   { href: '/docs/troubleshooting/', label: 'Troubleshooting and limits' },
 ];
+const guides = [
+  { href: '/guides/', label: 'All guides' },
+  { href: '/guides/resume-claude-code-session/', label: 'Resume a Claude Code session' },
+  { href: '/guides/resume-codex-session/', label: 'Resume a Codex session' },
+];
 const path = frontmatter.path as string;
+const isGuide = path.startsWith('/guides/');
+const section = isGuide ? { name: 'Guides', path: '/guides/' } : { name: 'Docs', path: '/docs/' };
+const crumbs = path === section.path ? [section] : [section, { name: frontmatter.title, path }];
 const toc = headings.filter((h: { depth: number }) => h.depth === 2);
 ---
 
@@ -22,7 +30,7 @@ const toc = headings.filter((h: { depth: number }) => h.depth === 2);
   title={frontmatter.title}
   description={frontmatter.description}
   path={path}
-  crumbs={path === '/docs/' ? [{ name: 'Docs', path: '/docs/' }] : [{ name: 'Docs', path: '/docs/' }, { name: frontmatter.title, path }]}
+  crumbs={crumbs}
 >
   <div class="wrap">
     <div class="doc-layout" style="padding-top:1.5rem">
@@ -31,6 +39,10 @@ const toc = headings.filter((h: { depth: number }) => h.depth === 2);
           {pages.map((p) => <li><a href={p.href} aria-current={p.href === path ? 'page' : undefined}>{p.label}</a></li>)}
           <li><a href={LINKS.architecture} rel="noopener">Architecture (GitHub)</a></li>
           <li><a href={LINKS.testing} rel="noopener">Testing (GitHub)</a></li>
+        </ul>
+        <p class="muted" style="margin:1.2rem 0 0.4rem;font-size:0.85rem;font-weight:600">Guides</p>
+        <ul>
+          {guides.map((p) => <li><a href={p.href} aria-current={p.href === path ? 'page' : undefined}>{p.label}</a></li>)}
         </ul>
       </nav>
       <article class="doc">
