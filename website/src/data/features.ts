@@ -194,9 +194,9 @@ export const features: Feature[] = [
     slug: 'resume-conversations',
     name: 'Resume conversations',
     summary: 'After a restart, a Resume button brings back the Claude Code, Codex or Gemini CLI conversation that was running.',
-    title: 'Resume Claude Code, Codex and Gemini CLI conversations after a restart',
+    title: 'Resume Claude Code and Codex sessions after a restart, per terminal',
     description:
-      'SplitNest remembers which Claude Code, Codex or Gemini CLI conversation ran in a terminal and offers a Resume button after a restart. It saves only the id, folder and an optional title.',
+      'Reopen the exact Claude Code, Codex or Gemini CLI session that ran in each terminal after a restart: SplitNest runs claude --resume or codex resume with the right id, in the right folder.',
     intro:
       'If Claude Code, Codex or Gemini CLI was running when SplitNest closed, that terminal says so after a restart and offers Resume Claude Code (or Codex, or Gemini CLI) next to Start PowerShell only. The restore notice offers Resume agents (N).',
     shots: ['resume'],
@@ -227,6 +227,10 @@ export const features: Feature[] = [
 <li>Codex's <code>/new</code> is not followed: the saved conversation stays the one the tab started with.</li>
 <li>If the agent ran in a folder outside the workspace folder, Resume is refused and the terminal offers a plain shell.</li>
 </ul>`,
+      },
+      {
+        h: 'Resuming by hand',
+        html: `<p>Without SplitNest, each CLI has its own commands: see <a href="/guides/resume-claude-code-session/">how to resume a Claude Code session</a> (<code>claude --continue</code>, <code>claude --resume</code>) and <a href="/guides/resume-codex-session/">how to resume a Codex session</a> (<code>codex resume</code>, <code>--last</code>).</p>`,
       },
     ],
   },
