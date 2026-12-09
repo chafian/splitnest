@@ -42,6 +42,8 @@ Built on [CodeMirror 6](https://codemirror.net/) (MIT). A file opens as a tab in
 
 ## Git status
 
+**Trusted projects:** the first time you open a folder in a Git repository, SplitNest asks whether you trust it, and it runs no Git there until you answer. *Don’t trust* keeps terminals, the explorer and the editor working, without Git status, Source Control or agent tasks; click *Restricted* on the workspace in the sidebar to change your answer. *Settings → Workspaces → Trusted projects* lists your decisions, and *Remove* means you’re asked again. Workspaces you had before 0.5.2 are trusted. A project’s own Git settings can make Git start programs, so only trust projects you know.
+
 Shown in the sidebar (Settings → Workspaces, on by default). Each workspace folder that is in a Git repository shows its branch (or *detached at 1a2b3c4*). A clean workspace shows only that.
 
 - **+added −removed** appears only when lines were added or removed since the last commit (staged and unstaged together, tracked files). Large numbers are shortened (*+8.5M*); the tooltip has every number, the upstream branch and how far ahead or behind it is.

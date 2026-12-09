@@ -82,6 +82,8 @@ A file explorer with Material Icon Theme icons sits beside the terminals, with c
 
 Each workspace in a Git repository shows its branch and the lines added and removed since the last commit in the sidebar. Needs Git for Windows on PATH (repositories inside WSL use their own Git).
 
+**Trusted projects:** the first time you open a folder in a Git repository, SplitNest asks whether you trust it, and it runs no Git there until you answer. *Don’t trust* keeps terminals, the explorer and the editor working, without Git status, Source Control or agent tasks; click *Restricted* on the workspace in the sidebar to change your answer. *Settings → Workspaces → Trusted projects* lists your decisions, and *Remove* means you’re asked again. Workspaces you had before 0.5.2 are trusted. A project’s own Git settings can make Git start programs, so only trust projects you know.
+
 **Source Control** (**Ctrl+Shift+G**) is a panel next to the terminals: the branch with what is ahead and behind its upstream, the staged changes and the other changes, and each file's diff as a tab.
 - **Stage, unstage and discard** per file or all at once. Discard asks first and is refused if the file changed since.
 - **Commit** what is staged with **Ctrl+Enter** (or *Stage all and commit*). Your hooks run as in a terminal; a refusal shows Git's own message.
