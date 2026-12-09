@@ -2,7 +2,7 @@
 
 All notable changes to SplitNest. Release notes on GitHub are taken from the section for each version.
 
-## 0.5.2 (unreleased)
+## 0.5.2 (2026-12-09)
 
 More protection for projects you don't trust: SplitNest asks before running Git in a new project, and discarding an agent task is safer. Please update.
 
