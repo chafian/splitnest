@@ -4,10 +4,16 @@ All notable changes to SplitNest. Release notes on GitHub are taken from the sec
 
 ## Unreleased
 
-- **Trust question for projects**: the first time you open a folder in a Git repository, SplitNest asks whether you trust it, and it doesn't run Git there until you answer: no sidebar Git status, Source Control or agent tasks. *Don’t trust* keeps the folder working in terminals, the explorer and the editor, with no Git. The sidebar shows *Trust this project?* or *Restricted* on the workspace; click it to change your answer. *Settings › Workspaces › Trusted projects* lists your decisions, and *Remove* means you'll be asked again. Workspaces you already had when you update are trusted, so nothing changes for them. Agent tasks follow their repository's decision.
 - **Folder tracking**: a terminal's tab tooltip follows `cd` in Windows PowerShell and WSL bash (PowerShell 7 uses the same code but has not been tested). From Enter until the next prompt it says *Folder at the last prompt*, so an old folder is never called the current one. Your profile and `.bashrc` aren't changed, custom prompts keep working, and the folder isn't logged or saved by this. If a prompt tool or `.bashrc` replaces SplitNest's prompt code, the folder isn't followed.
 - **Terminal background** (Settings › Appearance, off by default): *Dust* adds a faint, still pattern over every terminal in the theme's own colour. It applies at once to open terminals, ignores the mouse, stays faint enough to keep text readable in every theme, and is hidden when Windows asks for more contrast.
+
+## 0.5.2 (2026-12-09)
+
+More protection for projects you don't trust: SplitNest asks before running Git in a new project, and discarding an agent task is safer. Please update.
+
+- **Trust question for projects**: the first time you open a folder in a Git repository, SplitNest asks whether you trust it, and it doesn't run Git there until you answer: no sidebar Git status, Source Control or agent tasks. *Don’t trust* keeps the folder working in terminals, the explorer and the editor, with no Git. The sidebar shows *Trust this project?* or *Restricted* on the workspace; click it to change your answer. *Settings › Workspaces › Trusted projects* lists your decisions, and *Remove* means you'll be asked again. Workspaces you already had when you update are trusted, so nothing changes for them. Agent tasks follow their repository's decision.
 - **Safer task discard**: Discard in Finish is refused when a file it lists was edited after you looked (not only when files or commits were added), and a commit the agent makes at the last moment keeps the task's branch instead of being deleted with it. Stopping the agent before discarding is still the safe habit.
+- **Still be careful**: a project you trust can still make Git start programs, and these fixes don't cover every risk. Only trust projects you know, and don't open projects from people you don't trust, such as a downloaded ZIP that contains a `.git` folder.
 
 ## 0.5.1 (2026-12-02)
 
