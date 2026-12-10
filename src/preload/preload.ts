@@ -68,6 +68,11 @@ ipcRenderer.on(IPC.gitStatus, (_event, payload: { workspaceId: string; status: G
   for (const listener of gitListeners) listener(payload);
 });
 
+const folderListeners = new Set<(event: { sessionId: string; folder: string; status: GitStatus | null }) => void>();
+ipcRenderer.on(IPC.folderStatus, (_event, payload: { sessionId: string; folder: string; status: GitStatus | null }) => {
+  for (const listener of folderListeners) listener(payload);
+});
+
 const trustListeners = new Set<() => void>();
 ipcRenderer.on(IPC.trustChanged, () => {
   for (const listener of trustListeners) listener();
@@ -197,6 +202,13 @@ const api: AppApi = {
   taskRemove: (workspaceId, deleteBranch) => ipcRenderer.invoke(IPC.taskRemove, workspaceId, deleteBranch),
   getTaskSummaries: () => ipcRenderer.invoke(IPC.taskSummaries),
   watchTask: (workspaceId) => ipcRenderer.send(IPC.taskWatch, workspaceId),
+  watchFolder: (sessionId, folder) => ipcRenderer.send(IPC.folderWatch, sessionId, folder),
+  onFolderStatus: (listener) => {
+    folderListeners.add(listener);
+    return () => {
+      folderListeners.delete(listener);
+    };
+  },
   onTaskSummary: (listener) => {
     summaryListeners.add(listener);
     return () => summaryListeners.delete(listener);

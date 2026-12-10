@@ -18,6 +18,10 @@ export const newFolderToken = (): string => randomBytes(16).toString('hex');
  *    the user's prompt, which may show it. $LASTEXITCODE isn't touched: no program runs here.
  *  - As PowerShell does, the last thing the prompt returns is used, and `PS>` when it's nothing.
  *  - Outside the file system (the registry, for example) an empty folder is reported.
+ *  - In a folder with package.json or .nvmrc, the version of the node.exe that `node` would start
+ *    is added. It is read from the file's details and only when they say Node.js (a version
+ *    manager's stand-in doesn't): node is never run. When there is no node, the (slower) search is
+ *    not repeated until PATH changes. Network folders are skipped.
  *  - A problem in the report itself never breaks the prompt.
  * PSReadLine's line reader is wrapped too: when it returns, the typed command is about to start.
  * A prompt that replaces this one later simply ends the folder reports.
@@ -25,13 +29,21 @@ export const newFolderToken = (): string => randomBytes(16).toString('hex');
 export const FOLDER_TRACKING_POWERSHELL =
   `if ($env:${FOLDER_TOKEN_VAR}) {` +
   ` $global:__SplitNestToken = $env:${FOLDER_TOKEN_VAR}; Remove-Item Env:${FOLDER_TOKEN_VAR};` +
-  ' $global:__SplitNestPrompt = $function:global:prompt;' +
+  ' $global:__SplitNestPrompt = $function:global:prompt; $global:__SplitNestNoNode = $null;' +
   ' function global:prompt {' +
   ' $ok = $?; $report = "";' +
   ' try {' +
   ' $at = $ExecutionContext.SessionState.Path.CurrentLocation;' +
   " $dir = if ($at.Provider.Name -eq 'FileSystem') { $at.ProviderPath } else { '' };" +
-  ` $report = [char]27 + ']${FOLDER_OSC};cwd;' + $global:__SplitNestToken + ';' + [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($dir)) + [char]7` +
+  " $node = '';" +
+  " if ($dir -match '^[A-Za-z]:' -and ([IO.File]::Exists([IO.Path]::Combine($dir, 'package.json')) -or [IO.File]::Exists([IO.Path]::Combine($dir, '.nvmrc')))) {" +
+  ' if ($global:__SplitNestNoNode -cne $env:Path) {' +
+  ' $found = @(Get-Command node -CommandType Application -ErrorAction Ignore);' +
+  ' if ($found.Count -eq 0) { $global:__SplitNestNoNode = $env:Path } else {' +
+  " $info = $found[0].FileVersionInfo;" +
+  " if ([IO.Path]::GetFileName($found[0].Source) -eq 'node.exe' -and $info.ProductName -eq 'Node.js' -and $info.ProductVersion -match '^[0-9]+[.][0-9]+[.][0-9]+$') { $node = ';' + $info.ProductVersion }" +
+  ' } } };' +
+  ` $report = [char]27 + ']${FOLDER_OSC};cwd;' + $global:__SplitNestToken + ';' + [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($dir)) + $node + [char]7` +
   ' } catch { $report = "" };' +
   " if (-not $ok) { Write-Error 'x' -ErrorAction Ignore };" +
   ' $text = @(& $global:__SplitNestPrompt);' +

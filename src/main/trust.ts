@@ -12,7 +12,7 @@
 //
 // When trust.json doesn't exist yet (the first start of a version with this feature), the folders
 // of the workspaces already in the list are trusted: Git has already run in them.
-import { lstat, mkdir, readFile, rename, writeFile } from 'node:fs/promises';
+import { lstat, mkdir, readFile, realpath, rename, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { TrustDecision, TrustEntry } from '../shared/trust';
 
@@ -150,15 +150,54 @@ export class TrustStore {
  * does for SplitNest's checks). Only looks at the file system; never runs Git.
  */
 export async function hasRepositoryMarker(folder: string, home: string, exists: (p: string) => Promise<boolean> = defaultExists): Promise<boolean> {
+  return (await repositoryMarkerFolder(folder, home, exists)) !== null;
+}
+
+/** The folder whose `.git` (folder or file) is the nearest one at or above `folder`, searched as above; null: none. */
+export async function repositoryMarkerFolder(folder: string, home: string, exists: (p: string) => Promise<boolean> = defaultExists): Promise<string | null> {
   const stop = home ? folderKey(home) : '';
   let dir = path.win32.normalize(folder);
   for (let i = 0; i < 64; i++) {
-    if (await exists(path.win32.join(dir, '.git'))) return true;
+    if (await exists(path.win32.join(dir, '.git'))) return dir;
     const parent = path.win32.dirname(dir);
-    if (parent === dir || path.win32.dirname(parent) === parent || folderKey(parent) === stop) return false;
+    if (parent === dir || path.win32.dirname(parent) === parent || folderKey(parent) === stop) return null;
     dir = parent;
   }
+  return null;
+}
+
+/**
+ * Whether Git may run in `folder`, a folder a terminal went to (the info bar): only when its nearest
+ * `.git` is the one of a trusted folder. A repository inside a trusted project (a clone in a
+ * subfolder, an unpacked download with its own `.git`) is a different one, and isn't trusted by that.
+ *
+ * The search above reads the folder's text, while Git first follows junctions and links: through a
+ * junction inside a trusted project, Git would find the repository at its target. So a folder whose
+ * real path (links followed) isn't its own text gets no Git, and each trusted folder's repository is
+ * found from its real path.
+ */
+export async function inTrustedRepository(
+  folder: string,
+  trustedFolders: readonly string[],
+  home: string,
+  exists: (p: string) => Promise<boolean> = defaultExists,
+  realPath: (p: string) => Promise<string> = defaultRealPath,
+): Promise<boolean> {
+  const real = await realPath(folder).catch(() => null);
+  if (real === null || folderKey(real) !== folderKey(folder)) return false;
+  const marker = await repositoryMarkerFolder(folder, home, exists);
+  if (marker === null) return false;
+  for (const t of trustedFolders) {
+    const trustedReal = await realPath(t).catch(() => null);
+    const own = trustedReal === null ? null : await repositoryMarkerFolder(trustedReal, home, exists);
+    if (own !== null && folderKey(own) === folderKey(marker)) return true;
+  }
   return false;
+}
+
+/** Links and junctions followed, by Windows itself (fs/promises' realpath is the native one). */
+async function defaultRealPath(p: string): Promise<string> {
+  return realpath(p);
 }
 
 async function defaultExists(p: string): Promise<boolean> {
