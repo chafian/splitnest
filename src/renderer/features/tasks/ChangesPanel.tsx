@@ -9,6 +9,7 @@ import { shortcutLabel } from '../commands/shortcuts';
 import type { TaskChange, TaskChanges, TaskError, TaskSummary } from '../../../shared/tasks';
 import { LIMITS, type Workspace } from '../../../shared/types';
 import { changeCounts } from './diff-lines';
+import { flushSave } from '../workspaces/persistence';
 import { taskFacts } from './task-text';
 
 const KIND_LABEL: Record<TaskChange['kind'], string> = { added: 'A', modified: 'M', deleted: 'D', renamed: 'R', copied: 'C', typechange: 'T', untracked: 'U' };
@@ -49,10 +50,13 @@ export function ChangesPanel(props: Props) {
   const listRef = useRef<HTMLUListElement>(null);
   const version = summary?.version ?? null;
 
-  // The list, again whenever the summary says it changed (and once when shown).
+  // The list, again whenever the summary says it changed (and once when shown). After any pending
+  // save: a task created a moment ago is known to main only once its state is saved.
   useEffect(() => {
     let alive = true;
-    void api.taskChanges(workspace.id).then((r) => {
+    void flushSave().then(async () => {
+      if (!alive) return;
+      const r = await api.taskChanges(workspace.id);
       if (!alive) return;
       if (r.ok) {
         setChanges(r.changes);
