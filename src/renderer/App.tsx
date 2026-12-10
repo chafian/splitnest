@@ -365,8 +365,15 @@ export function App() {
   const chrome = computeChrome(state.settings, windowWidth, !!activeWorkspace, view === 'workspace' ? activePanel : null);
   // Watch the folder of the workspace whose panel is on screen (changes there trigger a Git status check).
   const watchedTask = chrome.changes && activeWorkspace ? activeWorkspace.id : null;
+  // After any pending save: a task created a moment ago is known to main only once its state is saved.
   useEffect(() => {
-    api.watchTask(watchedTask);
+    let alive = true;
+    void flushSave().then(() => {
+      if (alive) api.watchTask(watchedTask);
+    });
+    return () => {
+      alive = false;
+    };
   }, [watchedTask]);
 
   // The taskbar / Alt+Tab label follows the active workspace.

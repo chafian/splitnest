@@ -176,6 +176,15 @@ try {
 
   await step('Create: a worktree on splitnest/fix-login, a task workspace under its parent, and Claude Code started there', async () => {
     standInsOnly();
+    // Records whether "no longer exists" ever shows while the new task opens (it used to flash).
+    await page.evaluate(() => {
+      window.__twGoneSeen = false;
+      const look = () => {
+        if (document.body.innerText.includes('no longer exists')) window.__twGoneSeen = true;
+      };
+      window.__twGoneWatch = new MutationObserver(look);
+      window.__twGoneWatch.observe(document.body, { subtree: true, childList: true, characterData: true });
+    });
     await page.click('[data-testid="task-agent-claude"]');
     await page.click('[data-testid="task-create"]');
     await page.waitForSelector('[data-testid="task-name"]', { state: 'detached', timeout: 30_000 });
@@ -193,6 +202,21 @@ try {
     await until(async () => (await termText(page, fixTab)).toLowerCase().includes(fixRoot.toLowerCase()), 'agent runs in the task folder');
     const w = saved()?.workspaces?.find((x) => x.task);
     if (!w || w.rootPath !== fixRoot || w.task.branch !== 'splitnest/fix-login' || w.task.agent !== 'claude') throw new Error(JSON.stringify(w?.task));
+  });
+
+  await step('a new task’s Changes panel follows new files at once, without switching or Refresh, and never says the workspace is gone', async () => {
+    // Still on the task as it opened: no other workspace selected since Create.
+    await page.waitForSelector('[data-testid="changes-panel"]', { timeout: 15_000 });
+    await until(() => app.evaluate(() => globalThis.__twTaskWatches()), 'folder watched from the start', 15_000);
+    writeFileSync(path.join(fixRoot, 'first.txt'), 'first\n');
+    await page.waitForSelector('[data-testid="changes-files"] [data-path="first.txt"]', { timeout: 15_000 });
+    const gone = await page.evaluate(() => {
+      window.__twGoneWatch.disconnect();
+      return window.__twGoneSeen;
+    });
+    if (gone) throw new Error('"no longer exists" was shown while the task opened');
+    rmSync(path.join(fixRoot, 'first.txt'));
+    await page.waitForSelector('[data-testid="changes-files"] [data-path="first.txt"]', { state: 'detached', timeout: 15_000 });
   });
 
   await step('the compact task row shows +added −removed as work happens (uncommitted new files included), details in its tooltip', async () => {
