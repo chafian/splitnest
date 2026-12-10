@@ -1,7 +1,7 @@
 // Project trust (src/main/trust.ts): decisions kept per folder, the first start trusting the
 // workspaces already listed, the .git search that never runs Git, and the sidebar's Git status
 // running only for trusted workspaces.
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -173,7 +173,8 @@ describe('inTrustedRepository (the info bar: a folder a terminal went to)', () =
   });
 
   it('with a real junction on disk (temporary folders): Windows’ own real path is used', async () => {
-    const work = mkdtempSync(path.join(tmpdir(), 'tw-trust-'));
+    // Its real path: a temporary folder can be named with a short (8.3) name, as on CI (RUNNER~1).
+    const work = realpathSync.native(mkdtempSync(path.join(tmpdir(), 'tw-trust-')));
     try {
       const app = path.join(work, 'app');
       const other = path.join(work, 'other');
