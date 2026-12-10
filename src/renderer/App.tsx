@@ -1565,6 +1565,7 @@ export function App() {
             discovery={discovery}
             defaultProfileId={effectiveDefault}
             usageDisplay={usageDisplay}
+            infoBar={state.settings.showInfoBar}
             folderMissing={missing.has(w.id)}
             freshTabs={freshTabs}
             startOnRestore={startOnRestore}

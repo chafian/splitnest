@@ -255,6 +255,8 @@ interface Entry {
 export class GitStatusService {
   private readonly entries = new Map<string, Entry>();
   private readonly queue: string[] = [];
+  /** Single folders to check (the info bar's), after the workspaces waiting. */
+  private readonly folders: { root: string; env: NodeJS.ProcessEnv; done(status: GitStatus | null): void }[] = [];
   private busy = false;
   private git: Promise<string | null> | null = null;
   private disposed = false;
@@ -275,6 +277,11 @@ export class GitStatusService {
     const out: Record<string, GitStatus> = {};
     for (const [id, e] of this.entries) if (e.status) out[id] = e.status;
     return out;
+  }
+
+  /** One workspace's state from its last check (null: none, or not trusted). */
+  statusOf(workspaceId: string): GitStatus | null {
+    return this.entries.get(workspaceId)?.status ?? null;
   }
 
   /**
@@ -327,6 +334,18 @@ export class GitStatusService {
     this.enqueue(workspaceId);
   }
 
+  /**
+   * One check of any local folder (folder-status.ts, which first makes sure it may run there), in
+   * this queue: still one Git check at a time, with the same protections.
+   */
+  checkFolder(root: string): Promise<GitStatus | null> {
+    if (this.disposed || !this.deps.enabled() || isWslRoot(root)) return Promise.resolve(null);
+    return new Promise((done) => {
+      this.folders.push({ root, env: withCeiling(this.env, root, this.home), done });
+      void this.pump();
+    });
+  }
+
   /** Terminal output in this workspace (called for every chunk: only notes the time). */
   noteOutput(workspaceId: string): void {
     if (this.disposed || !this.deps.enabled() || (this.deps.allowed && !this.deps.allowed(workspaceId))) return;
@@ -346,6 +365,7 @@ export class GitStatusService {
     }
     this.entries.clear();
     this.queue.length = 0;
+    for (const f of this.folders.splice(0)) f.done(null);
   }
 
   // ------------------------------------------------------------------ internals
@@ -412,8 +432,17 @@ export class GitStatusService {
     if (this.busy) return;
     this.busy = true;
     try {
-      while (this.queue.length > 0 && !this.disposed) {
-        const id = this.queue.shift()!;
+      while ((this.queue.length > 0 || this.folders.length > 0) && !this.disposed) {
+        const id = this.queue.shift();
+        if (id === undefined) {
+          const f = this.folders.shift()!;
+          this.git ??= this.deps.findGit().catch(() => null);
+          const git = await this.git;
+          const ok = git && !this.disposed && this.deps.enabled();
+          if (ok) this.runs++;
+          f.done(ok ? await readGitStatus(this.deps.run, git, f.root, f.env).catch(() => null) : null);
+          continue;
+        }
         const e = this.entries.get(id);
         const root = this.root(id);
         if (!e || !root || !this.deps.enabled()) continue;

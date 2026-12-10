@@ -13,7 +13,8 @@ import { PRODUCT } from '../shared/product';
 import type { SessionEvent } from '../shared/types';
 import { runFile } from './exec';
 import { registerIpc } from './ipc';
-import { TrustStore, trustFolderOf } from './trust';
+import { inTrustedRepository, TrustStore, trustFolderOf } from './trust';
+import { FolderStatusService } from './folder-status';
 import { createLaunchResolver, isDirectory, ShellCache } from './launch-resolver';
 import { createLogger } from './logger';
 import { PtyHostClient } from './pty-host-client';
@@ -290,6 +291,7 @@ const gitStatus = new GitStatusService({
   // Task workspaces: their summary follows each check (its own queue; see task-summaries.ts).
   afterCheck: (workspaceId) => {
     taskSummaries.request(workspaceId);
+    folderStatus.workspaceChecked(workspaceId);
     if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(IPC.gitChecked, workspaceId);
   },
 });
@@ -328,11 +330,32 @@ const taskWatcher: TaskFolderWatcher = new TaskFolderWatcher({
     return id && trustedWorkspace(id) ? tasks.ignoredEntries(folder) : [];
   },
 });
+// The info bar: Git state of the folders that terminals on screen are in (see folder-status.ts).
+const folderStatus = new FolderStatusService({
+  enabled: () => store.state.settings.showInfoBar && store.state.settings.showGitStatus,
+  // Only in a trusted project's repository: the trusted folders, and the workspaces trusted through them (tasks).
+  allowed: (root) =>
+    inTrustedRepository(
+      root,
+      [...trust.entries().filter((e) => e.decision === 'trusted').map((e) => e.folder), ...store.state.workspaces.filter((w) => trust.trusted(trustFolderOf(w))).map((w) => w.rootPath)],
+      os.homedir(),
+    ),
+  check: (folder) => gitStatus.checkFolder(folder),
+  workspaceRoot: (id) => store.getWorkspace(id)?.rootPath ?? null,
+  requestWorkspace: (id) => gitStatus.request(id),
+  workspaceStatus: (id) => gitStatus.statusOf(id),
+  alive: (s) => broker.running(s.ownerId, s.sessionId) !== null,
+  publish: (s, folder, status) => {
+    const contents = webContents.fromId(s.ownerId);
+    if (contents && !contents.isDestroyed()) contents.send(IPC.folderStatus, { sessionId: s.sessionId, folder, status });
+  },
+});
 // Development-only: E2E checks count Git checks (how often terminal output causes one).
 if (!app.isPackaged && process.env.TW_E2E === '1') {
   (globalThis as Record<string, unknown>).__twGitRuns = () => gitStatus.runs;
   (globalThis as Record<string, unknown>).__twSummaryRuns = () => taskSummaries.runs;
   (globalThis as Record<string, unknown>).__twTaskWatches = () => taskWatcher.count;
+  (globalThis as Record<string, unknown>).__twFolderWatches = () => folderStatus.count;
 }
 
 /** Save-all requests sent to the renderer, waiting for its answer. */
@@ -641,6 +664,7 @@ async function shutdown(): Promise<void> {
   gitStatus.dispose();
   taskSummaries.dispose();
   taskWatcher.dispose();
+  folderStatus.dispose();
   notifications.dispose();
   updater.dispose();
   if (pasteCleanupTimer) clearInterval(pasteCleanupTimer);
@@ -710,6 +734,7 @@ void app.whenReady().then(async () => {
     tasks,
     taskSummaries,
     taskWatcher,
+    folderStatus,
     notifications,
     paste,
     sourceControl,

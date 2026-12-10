@@ -34,6 +34,7 @@ import { isAbsoluteWindowsPath, isAllowedExternalUrl, isId, parsePersistedState,
 import type { ShellCache } from './launch-resolver';
 import type { Logger } from './logger';
 import type { SessionBroker } from './session-broker';
+import type { FolderStatusService } from './folder-status';
 import type { StateStore } from './state-store';
 
 export interface IpcContext {
@@ -58,6 +59,8 @@ export interface IpcContext {
   taskSummaries: TaskSummaries;
   /** The folder watch for the task whose Changes panel is on screen (src/main/task-watch.ts). */
   taskWatcher: TaskFolderWatcher;
+  /** The info bar's Git state of the folders terminals on screen are in (src/main/folder-status.ts). */
+  folderStatus: FolderStatusService;
   notifications: NotificationService;
   paste: PasteService;
   sourceControl: SourceControlService;
@@ -251,6 +254,7 @@ export function registerIpc(ctx: IpcContext): void {
     if (watched && !(w && isTrusted(w))) ctx.taskWatcher.set(null);
     ctx.gitStatus.sync();
     ctx.taskSummaries.sync();
+    ctx.folderStatus.recheck();
     sendTrustChanged();
   };
   const workspaceOf = (workspaceId: unknown) => (isId(workspaceId) ? ctx.store.getWorkspace(workspaceId) : undefined);
@@ -409,6 +413,13 @@ export function registerIpc(ctx: IpcContext): void {
     const w = isId(workspaceId) ? ctx.store.getWorkspace(workspaceId) : undefined;
     const folder = w?.task ? (ctx.store.state.settings.agentTasks ? w.task.worktreePath : null) : (w?.rootPath ?? null);
     ctx.taskWatcher.set(w && folder && isTrusted(w) ? { workspaceId: w.id, folder } : null);
+  });
+  on(IPC.folderWatch, (event, sessionId, folder) => {
+    // Only this window's own running terminal; the folder is checked again in folder-status.ts.
+    if (typeof sessionId !== 'string' || sessionId.length > 200) return;
+    const running = ctx.broker.running(event.sender.id, sessionId);
+    const session = { sessionId, ownerId: event.sender.id, workspaceId: running?.workspaceId ?? '', side: running?.wsl ? ('wsl' as const) : ('windows' as const) };
+    ctx.folderStatus.watch(session, running && typeof folder === 'string' && folder.length <= 4096 ? folder : null);
   });
   handle(IPC.taskSummaries, () => (ctx.store.state.settings.agentTasks ? ctx.taskSummaries.all() : {}));
   handle(IPC.taskFinishCheck, async (_event, workspaceId) => {

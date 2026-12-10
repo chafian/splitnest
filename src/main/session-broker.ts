@@ -258,6 +258,12 @@ export class SessionBroker {
     return this.owned(ownerId, sessionId)?.status === 'running';
   }
 
+  /** This owner's running session: its workspace and kind of shell, or null. */
+  running(ownerId: number, sessionId: unknown): { workspaceId: string; wsl: boolean } | null {
+    const r = this.owned(ownerId, sessionId);
+    return r?.status === 'running' ? { workspaceId: r.workspaceId, wsl: r.wsl === true } : null;
+  }
+
   closeAllForOwner(ownerId: number): void {
     for (const record of this.sessions.values()) if (record.ownerId === ownerId) this.close(ownerId, record.id);
   }

@@ -3,6 +3,7 @@
 // their scrollback, and editors keep unsaved text and undo history.
 import { Select } from '../../components/Select';
 import { folderLine } from '../../../shared/folder-report';
+import { InfoBar } from './InfoBar';
 import { RESUME_LABEL, resumeCommand, resumeFallbackText, resumeForShell } from '../../../shared/agent-resume';
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type DragEvent, type KeyboardEvent, type MouseEvent } from 'react';
 import type { PaneLeaf, SessionStatus, ShellDiscovery, StartLocation, TerminalTab, Workspace } from '../../../shared/types';
@@ -38,6 +39,10 @@ interface Props {
   defaultProfileId: string | null;
   /** Agent session usage: shown, and with its API-equivalent cost. */
   usageDisplay: { show: boolean; cost: boolean };
+  /** The info bar above each terminal (Settings › Appearance). */
+  infoBar: boolean;
+  /** This pane is on screen (its workspace shown, not hidden behind a maximised pane). */
+  onScreen: boolean;
   searchOpen: boolean;
   /** Tab whose name is being edited (anywhere in the app), if any. */
   renamingTabId: string | null;
@@ -445,6 +450,8 @@ export function TerminalPane(props: Props) {
             workspace={workspace}
             visible={tab.id === activeTab.id}
             autoStart={props.isFresh(tab.id)}
+            infoBar={props.infoBar}
+            onScreen={props.onScreen}
             discovery={discovery}
             onChangeProfile={(profileId) => props.onChangeProfile(tab.id, profileId)}
             onRestart={() => props.onRestart(tab.id)}
@@ -662,6 +669,8 @@ function TabView(props: {
   workspace: Workspace;
   visible: boolean;
   autoStart: boolean;
+  infoBar: boolean;
+  onScreen: boolean;
   discovery: ShellDiscovery | null;
   onChangeProfile(profileId: string): void;
   onRestart(): void;
@@ -688,7 +697,8 @@ function TabView(props: {
   const resumeLabel = resume ? RESUME_LABEL[resume.agent] : '';
 
   return (
-    <div className="tabview" hidden={!props.visible} data-tab-id={tab.id} role="tabpanel">
+    <div className={`tabview${props.infoBar ? ' tabview--infobar' : ''}`} hidden={!props.visible} data-tab-id={tab.id} role="tabpanel">
+      {props.infoBar && <InfoBar snap={snap} visible={props.visible && props.onScreen} startedIn={snap.cwdLabel ?? workspace.rootPath} />}
       <div className="pane__terminal" ref={hostRef} />
       {snap.status === 'idle' && (
         <div className="pane__overlay">

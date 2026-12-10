@@ -164,6 +164,15 @@ function AppearanceSection({ settings, systemDark, onChange }: Pick<Props, 'sett
       </section>
       <section className="settings-group">
         <Row
+          title="Show info bar"
+          hint={
+            'On by default. A thin bar above each terminal shows its folder, following cd in Windows PowerShell and WSL bash; the Git branch and ' +
+            'changes there, only in a project you trust; and in a Node project in PowerShell, the Node version (read from node.exe’s file details; ' +
+            'SplitNest doesn’t run it). Dimmed from Enter until the next prompt. Off: new shells don’t report their folder at all.'
+          }
+          control={<Switch label="Show info bar" checked={settings.showInfoBar} onChange={(v) => onChange({ showInfoBar: v })} />}
+        />
+        <Row
           title="Terminal background"
           hint="Dust adds a faint, still pattern over every terminal, in the theme's colours."
           control={

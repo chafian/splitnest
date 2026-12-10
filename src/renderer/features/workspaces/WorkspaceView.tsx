@@ -14,6 +14,8 @@ interface Props {
   discovery: ShellDiscovery | null;
   /** Agent session usage in pane headers: shown, and with its API-equivalent cost. */
   usageDisplay: { show: boolean; cost: boolean };
+  /** The info bar above each terminal (Settings › Appearance). */
+  infoBar: boolean;
   defaultProfileId: string | null;
   folderMissing: boolean;
   /** Tabs created in this session (start immediately). */
@@ -76,6 +78,8 @@ export function WorkspaceView(props: Props) {
       discovery={discovery}
       defaultProfileId={props.defaultProfileId}
       usageDisplay={props.usageDisplay}
+      infoBar={props.infoBar}
+      onScreen={props.active && (!props.maximizedPaneId || props.maximizedPaneId === pane.id)}
       searchOpen={props.searchPaneId === pane.id}
       renamingTabId={props.renamingTabId}
       maximized={props.maximizedPaneId === pane.id}

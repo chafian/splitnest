@@ -105,6 +105,8 @@ export const IPC = {
   taskSummaries: 'tw:task:summaries',
   taskWatch: 'tw:task:watch',
   taskSummary: 'tw:task:summary',
+  folderWatch: 'tw:folder:watch',
+  folderStatus: 'tw:folder:status',
 } as const;
 
 export interface PickFolderResult {
@@ -256,6 +258,13 @@ export interface AppApi {
    * a Git status check (and so a new summary); Windows folders only.
    */
   watchTask(workspaceId: string | null): void;
+  /**
+   * The info bar: this terminal is on screen with its shell in `folder` (null: no longer shown).
+   * Its Git state arrives through onFolderStatus (only in a trusted project's repository).
+   */
+  watchFolder(sessionId: string, folder: string | null): void;
+  /** Git state of a watched terminal's folder; `folder` is the one it was asked for (null status: none to show). */
+  onFolderStatus(listener: (event: { sessionId: string; folder: string; status: GitStatus | null }) => void): () => void;
   /** Every task's summary computed so far (sidebar rows); later changes arrive through onTaskSummary. */
   getTaskSummaries(): Promise<Record<string, TaskSummary>>;
   /** A task's summary changed (null: none to show). Follows the Git status checks of its workspace. */

@@ -1871,6 +1871,65 @@ button.select:disabled {
   inset: 4px 2px 2px 8px;
 }
 
+/* Info bar (Settings › Appearance › Show info bar): one fixed height above the terminal, so prompts
+   never resize it. Quiet text in the terminal's own font; dimmed while a command may change it. */
+.tabview--infobar .pane__terminal {
+  top: 26px;
+}
+
+.infobar {
+  position: absolute;
+  top: 0;
+  left: 8px;
+  right: 8px;
+  height: 22px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  overflow: hidden;
+  border-bottom: 1px solid var(--border);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.infobar__item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  flex: none;
+}
+
+.infobar__folder {
+  flex: 0 1 auto;
+}
+
+.infobar__text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.infobar__item--dim {
+  opacity: 0.55;
+}
+
+.infobar__lines {
+  font-variant-numeric: tabular-nums;
+}
+
+.infobar__dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--text-muted);
+}
+
+.infobar__tag {
+  opacity: 0.8;
+}
+
 /* Optional background (Settings › Appearance › Terminal background): a still, very faint layer over
    the whole terminal area, below its overlays (z-index 10). See appearance/terminal-background.ts. */
 :root[data-terminal-background='dust'] .pane__terminal::after {

@@ -11,9 +11,9 @@ const cwd = (folder: string, token = TOKEN) => `cwd;${token};${b64(folder)}`;
 
 describe('folder reports', () => {
   it('reads a folder, an empty one and the start of a command', () => {
-    expect(parseFolderReport(cwd("C:\\a b;c\\it's ünï ⚡"), TOKEN, 'windows')).toEqual({ type: 'cwd', path: "C:\\a b;c\\it's ünï ⚡" });
-    expect(parseFolderReport(cwd('/home/me/a b;c: "x"'), TOKEN, 'wsl')).toEqual({ type: 'cwd', path: '/home/me/a b;c: "x"' });
-    expect(parseFolderReport(cwd(''), TOKEN, 'windows')).toEqual({ type: 'cwd', path: null });
+    expect(parseFolderReport(cwd("C:\\a b;c\\it's ünï ⚡"), TOKEN, 'windows')).toEqual({ type: 'cwd', path: "C:\\a b;c\\it's ünï ⚡", node: null });
+    expect(parseFolderReport(cwd('/home/me/a b;c: "x"'), TOKEN, 'wsl')).toEqual({ type: 'cwd', path: '/home/me/a b;c: "x"', node: null });
+    expect(parseFolderReport(cwd(''), TOKEN, 'windows')).toEqual({ type: 'cwd', path: null, node: null });
     expect(parseFolderReport(`run;${TOKEN}`, TOKEN, 'windows')).toEqual({ type: 'run' });
   });
 
@@ -34,7 +34,7 @@ describe('folder reports', () => {
     expect(parseFolderReport(`cwd;${TOKEN};${b64(new Uint8Array([0x43, 0x3a, 0x5c, 0xff]))}`, TOKEN, 'windows')).toBeNull();
     expect(parseFolderReport(cwd('C:\\' + 'x'.repeat(20_000)), TOKEN, 'windows')).toBeNull();
     // Short enough to read, too long for a folder: known not to be one.
-    expect(parseFolderReport(cwd('C:\\' + 'x'.repeat(5000)), TOKEN, 'windows')).toEqual({ type: 'cwd', path: null });
+    expect(parseFolderReport(cwd('C:\\' + 'x'.repeat(5000)), TOKEN, 'windows')).toEqual({ type: 'cwd', path: null, node: null });
   });
 
   it('never accepts network, device or relative paths, or hidden characters', () => {
@@ -47,22 +47,22 @@ describe('folder reports', () => {
 
   it('a folder is current only from a prompt until Enter or a command’s start', () => {
     const run = { type: 'run' } as const;
-    const at = (path: string | null) => ({ type: 'cwd', path }) as const;
+    const at = (path: string | null) => ({ type: 'cwd', path, node: null }) as const;
     expect(applyFolderReport(null, run)).toBeNull(); // nothing known yet
     const a = applyFolderReport(null, at('C:\\a'));
-    expect(a).toEqual({ path: 'C:\\a', current: true });
+    expect(a).toEqual({ path: 'C:\\a', current: true, node: null });
     expect(applyFolderReport(a, at('C:\\a'))).toBe(a); // no needless update
     const left = applyFolderReport(a, run);
-    expect(left).toEqual({ path: 'C:\\a', current: false });
+    expect(left).toEqual({ path: 'C:\\a', current: false, node: null });
     expect(applyFolderReport(left, run)).toBe(left);
-    expect(applyFolderReport(left, at(null))).toEqual({ path: null, current: true });
+    expect(applyFolderReport(left, at(null))).toEqual({ path: null, current: true, node: null });
   });
 
   it('the tooltip never calls an old folder the current one', () => {
     expect(folderLine(null, 'C:\\start')).toBe('Started in: C:\\start (does not follow later cd commands)');
-    expect(folderLine({ path: 'C:\\a', current: true }, 'C:\\start')).toBe('Folder: C:\\a');
-    expect(folderLine({ path: 'C:\\a', current: false }, 'C:\\start')).toBe('Folder at the last prompt: C:\\a');
-    expect(folderLine({ path: null, current: true }, 'C:\\start')).toBe('Folder: not a local folder');
+    expect(folderLine({ path: 'C:\\a', current: true, node: null }, 'C:\\start')).toBe('Folder: C:\\a');
+    expect(folderLine({ path: 'C:\\a', current: false, node: null }, 'C:\\start')).toBe('Folder at the last prompt: C:\\a');
+    expect(folderLine({ path: null, current: true, node: null }, 'C:\\start')).toBe('Folder: not a local folder');
   });
 });
 

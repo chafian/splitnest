@@ -1,10 +1,13 @@
 // Project trust (src/main/trust.ts): decisions kept per folder, the first start trusting the
 // workspaces already listed, the .git search that never runs Git, and the sidebar's Git status
 // running only for trusted workspaces.
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { RunResult, Runner } from '../../src/main/exec';
 import { GitStatusService } from '../../src/main/git-status';
-import { folderKey, hasRepositoryMarker, trustFolderOf, TrustStore } from '../../src/main/trust';
+import { folderKey, hasRepositoryMarker, inTrustedRepository, trustFolderOf, TrustStore } from '../../src/main/trust';
 
 const ok = (stdout: string, code = 0): RunResult => ({ code, stdout: Buffer.from(stdout), stderr: Buffer.alloc(0), timedOut: false, notFound: false });
 const flush = async () => {
@@ -143,6 +146,67 @@ describe('hasRepositoryMarker', () => {
   it('works on folders inside WSL', async () => {
     const root = '\\\\wsl.localhost\\Ubuntu\\home\\me\\app';
     expect(await hasRepositoryMarker(`${root}\\src`, 'C:\\Users\\me', fs([`${root}\\.git`]).exists)).toBe(true);
+  });
+});
+
+describe('inTrustedRepository (the info bar: a folder a terminal went to)', () => {
+  const home = 'C:\\Users\\me';
+  const disk = new Set(['C:\\code\\app\\.git', 'C:\\code\\app\\vendor\\lib\\.git', 'C:\\code\\other\\.git', 'C:\\code\\app.worktrees\\fix\\.git'].map((p) => p.toLowerCase()));
+  const exists = async (p: string) => disk.has(p.toLowerCase());
+  /** No links: every folder's real path is its own. */
+  const same = async (p: string) => p;
+  /** Stand-in links: the text before each arrow leads to the folder after it. */
+  const linked = (links: Record<string, string>) => async (p: string) => {
+    for (const [from, to] of Object.entries(links)) {
+      if (p.toLowerCase() === from.toLowerCase() || p.toLowerCase().startsWith(from.toLowerCase() + '\\')) return to + p.slice(from.length);
+    }
+    return p;
+  };
+
+  it('no Git through a junction or link: Git would follow it to another repository', async () => {
+    const real = linked({ 'C:\\code\\app\\shortcut': 'C:\\code\\other' });
+    expect(await inTrustedRepository('C:\\code\\app\\shortcut', ['C:\\code\\app'], home, exists, real)).toBe(false);
+    expect(await inTrustedRepository('C:\\code\\app\\shortcut\\src', ['C:\\code\\app'], home, exists, real)).toBe(false);
+    expect(await inTrustedRepository('C:\\code\\app\\src', ['C:\\code\\app'], home, exists, real)).toBe(true);
+    // A folder whose real path can't be read: no Git.
+    expect(await inTrustedRepository('C:\\code\\app', ['C:\\code\\app'], home, exists, async () => Promise.reject(new Error('gone')))).toBe(false);
+  });
+
+  it('with a real junction on disk (temporary folders): Windows’ own real path is used', async () => {
+    const work = mkdtempSync(path.join(tmpdir(), 'tw-trust-'));
+    try {
+      const app = path.join(work, 'app');
+      const other = path.join(work, 'other');
+      mkdirSync(path.join(app, '.git'), { recursive: true });
+      mkdirSync(path.join(other, '.git'), { recursive: true });
+      symlinkSync(other, path.join(app, 'shortcut'), 'junction');
+      // No home limit here: the temporary folder is inside the user's home.
+      expect(await inTrustedRepository(app, [app], '')).toBe(true);
+      expect(await inTrustedRepository(path.join(app, 'shortcut'), [app], '')).toBe(false);
+    } finally {
+      rmSync(work, { recursive: true, force: true });
+    }
+  });
+
+  it('a trusted folder that is itself a link trusts the repository it leads to, not the one around its text', async () => {
+    const real = linked({ 'C:\\code\\app\\mirror': 'C:\\code\\other' });
+    expect(await inTrustedRepository('C:\\code\\other', ['C:\\code\\app\\mirror'], home, exists, real)).toBe(true);
+    expect(await inTrustedRepository('C:\\code\\app', ['C:\\code\\app\\mirror'], home, exists, real)).toBe(false);
+  });
+
+  it('a folder anywhere in a trusted repository, also when the trusted folder is a subfolder of it', async () => {
+    expect(await inTrustedRepository('C:\\code\\app\\src\\ui', ['C:\\code\\app'], home, exists, same)).toBe(true);
+    expect(await inTrustedRepository('C:\\CODE\\app', ['c:\\code\\app\\docs'], home, exists, same)).toBe(true);
+    expect(await inTrustedRepository('C:\\code\\app.worktrees\\fix\\src', ['C:\\code\\app.worktrees\\fix'], home, exists, same)).toBe(true);
+  });
+
+  it('not another repository: an untrusted one, one nested inside a trusted project, or none at all', async () => {
+    expect(await inTrustedRepository('C:\\code\\other', ['C:\\code\\app'], home, exists, same)).toBe(false);
+    expect(await inTrustedRepository('C:\\code\\app\\vendor\\lib\\src', ['C:\\code\\app'], home, exists, same)).toBe(false);
+    expect(await inTrustedRepository('C:\\code\\plain', ['C:\\code\\app'], home, exists, same)).toBe(false);
+    expect(await inTrustedRepository('C:\\code\\app', [], home, exists, same)).toBe(false);
+    // A trusted folder that isn't in a repository trusts nothing.
+    expect(await inTrustedRepository('C:\\code\\plain', ['C:\\code\\plain'], home, exists, same)).toBe(false);
   });
 });
 
