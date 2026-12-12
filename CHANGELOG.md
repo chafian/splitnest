@@ -2,7 +2,7 @@
 
 All notable changes to SplitNest. Release notes on GitHub are taken from the section for each version.
 
-## 0.7.0 (unreleased)
+## 0.7.0 (2026-12-12)
 
 Open a folder, split a terminal and start an agent task from the command line, with the `splitnest` command in every SplitNest terminal.
 
