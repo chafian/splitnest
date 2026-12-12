@@ -2,7 +2,9 @@
 
 All notable changes to SplitNest. Release notes on GitHub are taken from the section for each version.
 
-## Unreleased
+## 0.6.0 (unreleased)
+
+An info bar above each terminal that follows `cd`, an optional terminal background, and New agent task on every workspace, with *Set up Git here* for folders that aren't in a repository yet.
 
 - **Info bar** (on by default; Settings › Appearance › *Show info bar*): a thin line above each terminal shows its folder, following `cd`; the Git branch and changed lines there; and in a Node project in PowerShell, the Node version that `node` starts (read from `node.exe`'s file details: SplitNest never runs it). Git runs for it only in the repository of a project you trust: not in another repository a terminal goes to, nor in one nested inside your project. The bar keeps one height, so prompts never resize the terminal; from Enter until the next prompt it is dimmed.
 - **Folder tracking**: a terminal's tab tooltip follows `cd` in Windows PowerShell and WSL bash (PowerShell 7 uses the same code but has not been tested). From Enter until the next prompt it says *Folder at the last prompt*, so an old folder is never called the current one. Your profile and `.bashrc` aren't changed, custom prompts keep working, and the folder isn't logged or saved by this. If a prompt tool or `.bashrc` replaces SplitNest's prompt code, the folder isn't followed.
