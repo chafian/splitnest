@@ -28,7 +28,7 @@ function settings(text: string): string {
 }
 const IDENTITY = '[user]\n\tname = Test\n\temail = test@example.invalid\n[commit]\n\tgpgsign = false\n[core]\n\tautocrlf = false\n';
 
-function service(globalConfig = settings(IDENTITY), homeFolder = home) {
+function service(globalConfig = settings(IDENTITY), homeFolder = home, makeNewDir = (p: string) => fsp.mkdir(p)) {
   const env = { ...process.env, GIT_CONFIG_GLOBAL: globalConfig, GIT_CONFIG_NOSYSTEM: '1' };
   return new GitSetupService({
     git: createWindowsGitRunner({ run: runFile, findGit: async () => git, env, home: homeFolder }),
@@ -37,6 +37,7 @@ function service(globalConfig = settings(IDENTITY), homeFolder = home) {
     exists: async (p) => fsp.lstat(p).then(() => true, () => false),
     fileSize: async (p) => fsp.lstat(p).then((s) => (s.isFile() ? s.size : null), () => null),
     writeNewFile: (p, text) => fsp.writeFile(p, text, { flag: 'wx' }),
+    makeNewDir,
     makeTempDir: () => fsp.mkdtemp(path.join(work, 'tmp-')),
     remove: (p) => fsp.rm(p, { recursive: true, force: true }),
   });
@@ -108,6 +109,22 @@ describe.skipIf(!git)('Set up Git here (real Git)', () => {
     // A ticked file that wasn't left out is refused too.
     const again = await preview(s, dir);
     expect(await s.run(dir, false, again.key, ['a.txt'])).toMatchObject({ ok: false, error: { code: 'CHANGED' } });
+  });
+
+  it('a repository that appears between the check and Set up (with a hook): refused, its hook never runs, left as it was', async () => {
+    const dir = folder({ 'a.txt': 'a\n' });
+    const marker = path.join(dir, 'hook-ran');
+    const s = service(settings(IDENTITY), home, async (p) => {
+      // Someone else makes .git first, with a pre-commit hook.
+      g(dir, 'init', '-q');
+      writeFileSync(path.join(dir, '.git', 'hooks', 'pre-commit'), `#!/bin/sh\ntouch "${marker.replace(/\\/g, '/')}"\n`);
+      await fsp.mkdir(p);
+    });
+    const p = await preview(s, dir);
+    expect(await s.run(dir, false, p.key, [])).toMatchObject({ ok: false, error: { code: 'CHANGED' } });
+    expect(existsSync(marker)).toBe(false);
+    expect(existsSync(path.join(dir, '.git', 'hooks', 'pre-commit'))).toBe(true);
+    expect(existsSync(path.join(dir, '.gitignore'))).toBe(false);
   });
 
   it('a commit that fails (a hook refuses) leaves no repository and no .gitignore behind', async () => {

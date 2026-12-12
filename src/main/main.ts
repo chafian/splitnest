@@ -325,6 +325,7 @@ const gitSetup = new GitSetupService({
     }
   },
   writeNewFile: (p, text) => fsp.writeFile(p, text, { encoding: 'utf8', flag: 'wx' }),
+  makeNewDir: (p) => fsp.mkdir(p),
   makeTempDir: () => fsp.mkdtemp(path.join(os.tmpdir(), 'splitnest-setup-')),
   remove: (p) => fsp.rm(p, { recursive: true, force: true, maxRetries: 3 }),
 });

@@ -200,7 +200,7 @@ Also listed in the app (**Ctrl+Shift+/**). Plain Ctrl+letter keys always go to t
 
 See [TESTING.md](TESTING.md#known-limitations-and-remaining-verification) for the full list. Highlights:
 
-- Windows 11 x64 only; unsigned; no installer or auto-update (ZIP only).
+- Windows 11 x64 only, and unsigned (Windows SmartScreen may warn the first time). The installer (`SplitNest-win32-x64-Setup.exe`) installs per user and updates itself; the portable ZIP never checks for updates.
 - The displayed directory is where the shell **started**; there is no shell integration that tracks `cd`.
 - Full-screen programs work, but ConPTY repaints them itself, so their screens can leave frames in the scrollback.
 - **Resizing:** dividers and window resizes do not flash; the console's screen, the cursor and xterm's agree after every resize, and output above the screen (scrollback) is kept when a pane is narrowed, widened or maximised. One thing you can still see: when the top row of the screen is the middle of a long wrapped line and the width changes, the console only has the rest of that line and draws it as a line of its own, so it shows on the top row, under the complete line in the history. It is removed from the history as soon as output scrolls it off the screen. It stays if, at that moment, you are scrolled up or have text selected and more than a screenful of output passes. WSL output is slower than with the ConPTY bundled with node-pty (about 1.15 s instead of 0.48 s for 16 MB of text in the packaged app; see TESTING.md).

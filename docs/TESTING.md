@@ -934,6 +934,6 @@ Covered by the E2E run and screenshots instead of hand-testing: typing, multi-li
 - **Full-screen programs**: ConPTY repaints them itself and does not forward the alternate-screen switch (`alternateBufferSeen: false` in E2E), so frames from `top`/`vim` can remain in the scrollback.
 - **Detached processes** (`Start-Process`, `nohup`, `setsid`, services) are not ended when a pane closes. Background jobs in a WSL shell that ignore SIGHUP may survive; this was not asserted.
 - **Quit confirmation** uses a native dialog; it was verified in code paths but not clicked through by automation (E2E exits shells first).
-- **CI** (`.github/workflows/ci.yml`) has not run yet because nothing has been pushed. The PTY and E2E jobs depend on the hosted runner allowing ConPTY and a desktop session; the WSL job will report skips.
+- **CI** (`.github/workflows/ci.yml`) runs on every push to `main` on a hosted Windows runner: lint, type check, unit and real PowerShell PTY tests, packaging, the packaged-build check and the main end-to-end test. The hosted runner has no WSL distribution, so the WSL tests are skipped there and only run locally. The other app tests (`tests/e2e/run-*.mjs`) are run locally, not in CI.
 - **Dev tooling** has npm-audit advisories (Electron Forge 7 dependencies, Vitest’s tinypool); **runtime dependencies have none** (`npm audit --omit=dev`).
-- The build is **unsigned** and there is no installer or auto-update.
+- The build is **unsigned**. Releases include an installer (Squirrel.Windows, per user, updates itself) and a portable ZIP that never checks for updates; see [RELEASING.md](RELEASING.md). The update path is rehearsed in a separate test repository before a release, not in CI.

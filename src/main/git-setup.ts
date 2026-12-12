@@ -45,6 +45,8 @@ export interface GitSetupDeps {
   fileSize(p: string): Promise<number | null>;
   /** Writes a new file; fails if it exists. */
   writeNewFile(p: string, text: string): Promise<void>;
+  /** Makes a new empty folder; fails if anything is already there. */
+  makeNewDir(p: string): Promise<void>;
   /** A new empty folder outside the workspace (for the temporary repository), and its removal. */
   makeTempDir(): Promise<string>;
   /** Deletes a file, or a folder with everything in it. */
@@ -109,9 +111,19 @@ export class GitSetupService {
       if (wroteIgnore) await this.deps.remove(path.win32.join(folder, '.gitignore')).catch(() => undefined);
     };
     if (p.mode === 'init') {
-      const init = await git.run(folder, ['init', '-q']);
-      if (init === null || init.code !== 0) return fail(gitProblem(init));
+      // Claim .git first: if a repository (with its own hooks or settings) appeared since the check,
+      // this fails instead of `git init` quietly reusing it, and add and commit running its hooks.
+      try {
+        await this.deps.makeNewDir(path.win32.join(folder, '.git'));
+      } catch {
+        return fail('CHANGED');
+      }
       created = true;
+      const init = await git.run(folder, ['init', '-q']);
+      if (init === null || init.code !== 0) {
+        await undo();
+        return fail(gitProblem(init));
+      }
     }
     if (p.gitignore !== null) {
       const text = setupGitignore(p.leftOut.filter((l) => !ticked.has(l.path)).map((l) => l.path));
