@@ -51,6 +51,18 @@ Each pane header has **+** (new terminal here), **Split left/right**, **Split to
 
 
 
+## The splitnest command
+
+Since version 0.7.0, in any SplitNest terminal, PowerShell or WSL:
+
+- **`splitnest open [folder]`** opens a folder as a workspace, or selects it if it is already open (this folder when you name none). A folder in a Git repository you haven't decided about still gets the trust question before Git runs there. Network folders are refused.
+- **`splitnest split [--right|--down] [--shell SHELL]`** splits that terminal's pane (to the right by default) with the same shell, or the one you name, such as `powershell` or `wsl`.
+- **`splitnest task NAME [--agent claude|codex|gemini|none]`** opens the *New agent task* dialog filled in. Nothing starts until you click *Create task*.
+
+Agents and scripts in those terminals can use the command too, so it can't do more than this: it can't finish, merge or discard a task, read or type into terminals, or list your workspaces, and only a few requests a minute are accepted. Each terminal has its own key, valid only while that terminal runs, and requests go over a local pipe on your PC, never the network. On by default; *Settings → Workspaces → splitnest command* turns it off.
+
+The exit code is 0 when SplitNest did it, 1 when it refused or isn't running, and 2 for a usage mistake. For `task`, 0 means the dialog opened, not that a task was created. `splitnest notify` is described under [AI agents](/docs/agents/#notifications-from-programs).
+
 ## Short prompts
 
 Settings → *Short folder names in prompts*, on by default. Long folders no longer wrap the prompt.
