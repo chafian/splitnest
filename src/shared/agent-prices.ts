@@ -10,7 +10,7 @@
 // A model missing here has an unknown cost (shown as such, never guessed). Rates are USD per
 // 1M tokens.
 
-export const PRICES_AS_OF = '2026-11-18';
+export const PRICES_AS_OF = '2026-12-12';
 
 export interface PriceCard {
   /** Input not read from a cache. */
@@ -97,6 +97,7 @@ const MODELS: Record<string, ModelInfo> = {
   },
   'claude-haiku-4-5': claude(1, 5, 0.1, 200_000),
   // OpenAI: [input, cached input, output, 30-minute cache write]
+  'gpt-6.3-astra': openai([8, 0.4, 40, 10], [16, 0.8, 60, 20]),
   'gpt-6.2-astra': openai([8, 0.4, 40, 10], [16, 0.8, 60, 20]),
   'gpt-6.2-sol': openai([2, 0.1, 10, 2.5], [4, 0.2, 15, 5]),
   'gpt-6-astra': openai([10, 1, 50, 12.5], [20, 2, 75, 25]),
@@ -104,7 +105,7 @@ const MODELS: Record<string, ModelInfo> = {
   'gpt-6.1-terra': openai([1, 0.05, 5, 1.25], [2, 0.1, 7.5, 2.5]),
   'gpt-6-luna': openai([0.1, 0.01, 0.5, 0.125], [0.2, 0.02, 0.75, 0.25]),
   'gpt-6-sol': openai([2, 0.2, 10, 2.5], [4, 0.4, 15, 5]),
-  'gpt-5.6-sol': openai([4, 0.4, 20, 5], [8, 0.8, 30, 10]),
+  'gpt-5.6-sol': openai([5, 0.5, 30, 6.25], [10, 1, 45, 12.5]),
   'gpt-5.6-terra': openai([2, 0.2, 12, 2.5], [4, 0.4, 18, 5]),
   'gpt-5.6-luna': openai([0.2, 0.02, 1.2, 0.25], [0.4, 0.04, 1.8, 0.5]),
   'gpt-5.5': openai([5, 0.5, 30], [10, 1, 45]),
@@ -120,6 +121,7 @@ const MODELS: Record<string, ModelInfo> = {
   // Google (text prices)
   'gemini-4-carbon': { ...gemini(2, 10, 0.1, null), changes: [{ from: '2026-12-01', price: { input: 4, output: 20, cacheRead: 0.2 } }] },
   'gemini-4-argon': { ...gemini(2, 10, 0.1, null), changes: [{ from: '2026-12-01', price: { input: 4, output: 20, cacheRead: 0.2 } }] },
+  'gemini-4-neon': gemini(3, 15, 0.15, null),
   'gemini-4-hydrogen': gemini(1.5, 7.5, 0.075, null),
   'gemini-3.8-flash': { ...gemini(0.75, 3.75, 0.075), changes: [{ from: '2027-01-01', price: { input: 1.5, output: 7.5, cacheRead: 0.15 } }] },
   'gemini-3.6-flash': { ...gemini(0.75, 3.75, 0.075), changes: [{ from: '2027-01-01', price: { input: 1.5, output: 7.5, cacheRead: 0.15 } }] },
