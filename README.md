@@ -8,7 +8,7 @@ Open your project folders as workspaces, run real **PowerShell** and **WSL** she
 
 **[⬇ Download for Windows (installer)](https://github.com/chafian/splitnest/releases/latest/download/SplitNest-win32-x64-Setup.exe)** · [Portable ZIP](https://github.com/chafian/splitnest/releases/latest/download/SplitNest-win32-x64-portable.zip) · [All releases](https://github.com/chafian/splitnest/releases) · [splitnest.dev](https://splitnest.dev)
 
-> **Early release (v0.6).** Windows 11 x64. Free and open source (MIT). The installer is **not code signed yet**, so Windows SmartScreen may warn the first time you run it; see [Getting started](#getting-started) and the [code signing policy](CODE_SIGNING.md). Known limitations are listed in [Status and limitations](#status-and-limitations).
+> **Early release (v0.7).** Windows 11 x64. Free and open source (MIT). The installer is **not code signed yet**, so Windows SmartScreen may warn the first time you run it; see [Getting started](#getting-started) and the [code signing policy](CODE_SIGNING.md). Known limitations are listed in [Status and limitations](#status-and-limitations).
 
 ![SplitNest demo: a Claude Code tab turns to "Needs you", an in-app notice opens the tab where Codex finished, and the agent inbox lists every waiting agent](docs/readme/demo.gif)
 
@@ -28,6 +28,7 @@ Open your project folders as workspaces, run real **PowerShell** and **WSL** she
 - **Projects, not windows.** Each folder is a workspace with its own layout. Background sessions keep running, and layouts and folders come back after a restart.
 - **Source Control built in.** Stage, commit, push and pull from a panel next to the terminal, with each file's diff as a tab.
 - **Dev servers one click away.** Ports your terminals listen on show on the workspace; click to open them in the browser.
+- **Drive it from the command line.** `splitnest open`, `split` and `task` open a folder, split the pane or set up an agent task from any SplitNest terminal.
 - **Screenshots straight into agents.** Paste an image into the terminal and Claude Code, Codex or Gemini CLI gets its path.
 - **Everything beside the terminal.** File explorer, a built-in CodeMirror editor, per-workspace Git status, five themes and a command palette.
 - **Private by design.** No telemetry, no terminal output or credentials saved, and agent text stays out of notifications unless you opt in.
@@ -102,6 +103,16 @@ When a program in a workspace's terminals listens on a port (a dev server on 517
 
 - **Paste a screenshot into an agent:** with an image on the clipboard (Win+Shift+S), **Ctrl+V** in a terminal saves it as a PNG and types its path, so Claude Code, Codex or Gemini CLI attaches it. Files copied in Explorer, or dragged onto a terminal, paste as their paths (Linux paths in WSL). Pasted images stay on this PC and are deleted after a day and when SplitNest quits.
 - **`splitnest notify "Tests passed"`** in a SplitNest terminal (PowerShell or WSL) raises a SplitNest notification for that tab, for example `npm test; splitnest notify "Tests done"`. Programs can do the same with the escape codes other terminals use (OSC 9, 777, 99), which Codex and Claude Code can send.
+
+## The `splitnest` command
+
+In any SplitNest terminal, PowerShell or WSL:
+
+- **`splitnest open [folder]`** opens a folder as a workspace, or selects it if it is already open (this folder when you name none). A folder in a Git repository you haven't decided about still gets the trust question before Git runs there. Network folders are refused.
+- **`splitnest split [--right|--down] [--shell SHELL]`** splits that terminal's pane (to the right by default) with the same shell, or the one you name, such as `powershell` or `wsl`.
+- **`splitnest task NAME [--agent claude|codex|gemini|none]`** opens the *New agent task* dialog filled in. Nothing starts until you click *Create task*.
+
+Agents and scripts in those terminals can use the command too, so it can't do more than this: it can't finish, merge or discard a task, read or type into terminals, or list your workspaces, and only a few requests a minute are accepted. Each terminal has its own key, valid only while that terminal runs, and requests go over a local pipe on your PC, never the network. On by default; *Settings → Workspaces → splitnest command* turns it off.
 
 ## Themes and command palette
 
@@ -185,7 +196,7 @@ Details on restoring, cleanup and troubleshooting are in the [user guide](docs/U
 
 ## Status and limitations
 
-SplitNest is an **early release (v0.6)**. It works for daily use, but it has been tested on few machines so far; please [report problems](https://github.com/chafian/splitnest/issues/new/choose).
+SplitNest is an **early release (v0.7)**. It works for daily use, but it has been tested on few machines so far; please [report problems](https://github.com/chafian/splitnest/issues/new/choose).
 
 - Windows 11 x64 only; builds are **unsigned** (Windows SmartScreen may warn; see the [code signing policy](CODE_SIGNING.md)). Since version 0.2.0 there is an installer with automatic updates; see [CHANGELOG.md](CHANGELOG.md).
 - **Folder tracking** (the info bar and the tab tooltip following `cd`) works in Windows PowerShell and WSL bash. PowerShell 7 uses the same code but is untested, and if a prompt tool or your `.bashrc` replaces SplitNest's prompt code, the folder isn't followed.
