@@ -359,6 +359,15 @@ button {
   color: var(--text);
 }
 
+/* Available, but something comes first (New task without a repository): clicking explains. */
+.icon-button--muted {
+  opacity: 0.5;
+}
+
+.icon-button--muted:hover {
+  opacity: 0.85;
+}
+
 .icon-button:focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: -2px;
@@ -4420,4 +4429,58 @@ dialog::backdrop {
 
 .trust-list__decision--restricted {
   color: var(--warning);
+}
+
+/* Set up Git here: what the first commit contains, and what is left out. */
+.setup-dialog__files {
+  margin-top: 12px;
+  font-size: var(--text-sm);
+}
+
+.setup-dialog__files summary {
+  cursor: pointer;
+  color: var(--text-muted);
+}
+
+.setup-dialog__files ul,
+.setup-dialog__left-out ul {
+  max-height: 180px;
+  margin: 6px 0 0;
+  padding: 0 0 0 4px;
+  overflow: auto;
+  list-style: none;
+  font-size: var(--text-sm);
+}
+
+.setup-dialog__files li,
+.setup-dialog__left-out li {
+  padding: 1px 0;
+  overflow-wrap: anywhere;
+}
+
+.setup-dialog__files pre,
+.setup-dialog__commands {
+  max-height: 180px;
+  margin: 6px 0 0;
+  padding: 8px 10px;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg-sidebar);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  white-space: pre-wrap;
+}
+
+.setup-dialog__left-out {
+  margin-top: 12px;
+}
+
+.setup-dialog__left-out p {
+  margin: 0;
+}
+
+.setup-dialog__size {
+  color: var(--text-faint);
+  font-size: var(--text-xs);
 }

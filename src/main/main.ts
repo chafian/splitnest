@@ -26,6 +26,7 @@ import { AgentUsageService } from './agent-usage';
 import { GitStatusService } from './git-status';
 import { createWindowsGitRunner, createWslGitRunner } from './git-runner';
 import { TaskService } from './task-service';
+import { GitSetupService } from './git-setup';
 import { TaskSummaries } from './task-summaries';
 import { TaskFolderWatcher } from './task-watch';
 import { installCommandScripts, type CommandDirs } from './command-scripts';
@@ -301,6 +302,31 @@ const tasks = new TaskService({
   // Repositories stored inside WSL: that distribution's own Git (Windows Git can't share their worktrees).
   wslGit: (distro, host) => createWslGitRunner({ run: runFile, wslExe: path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'wsl.exe'), distro, host }),
   isDirectory,
+});
+// "Set up Git here" / "Make a first commit" for New task (see git-setup.ts). Windows folders only.
+const gitSetup = new GitSetupService({
+  git: createWindowsGitRunner({ run: runFile, findGit: () => findOnPath('git.exe', process.env, fileExists), env: process.env, home: os.homedir() }),
+  home: os.homedir(),
+  systemFolders: [process.env.SystemRoot, process.env.ProgramFiles, process.env['ProgramFiles(x86)'], process.env.ProgramData].filter((f): f is string => !!f),
+  exists: async (p) => {
+    try {
+      await fsp.lstat(p);
+      return true;
+    } catch {
+      return false;
+    }
+  },
+  fileSize: async (p) => {
+    try {
+      const s = await fsp.lstat(p);
+      return s.isFile() || s.isSymbolicLink() ? s.size : null;
+    } catch {
+      return null;
+    }
+  },
+  writeNewFile: (p, text) => fsp.writeFile(p, text, { encoding: 'utf8', flag: 'wx' }),
+  makeTempDir: () => fsp.mkdtemp(path.join(os.tmpdir(), 'splitnest-setup-')),
+  remove: (p) => fsp.rm(p, { recursive: true, force: true, maxRetries: 3 }),
 });
 // The Source Control panel of normal workspaces: the same Gits (see source-control.ts).
 const sourceControl = new SourceControlService({
@@ -732,6 +758,7 @@ void app.whenReady().then(async () => {
     agentMonitor,
     gitStatus,
     tasks,
+    gitSetup,
     taskSummaries,
     taskWatcher,
     folderStatus,

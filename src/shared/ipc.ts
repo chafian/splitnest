@@ -24,6 +24,7 @@ import type {
   PasteResult,
 } from './types';
 import type { TrustDecision, TrustEntry, TrustState } from './trust';
+import type { GitSetupCheck, GitSetupResult } from './git-setup';
 
 /** IPC channel names. Each one has a single, specific purpose. */
 export const IPC = {
@@ -82,6 +83,8 @@ export const IPC = {
   windowFocus: 'tw:window:focus',
   taskPreview: 'tw:task:preview',
   taskCreate: 'tw:task:create',
+  taskSetupCheck: 'tw:task:setup-check',
+  taskSetupRun: 'tw:task:setup-run',
   taskProgress: 'tw:task:progress',
   taskChanges: 'tw:task:changes',
   scStatus: 'tw:sc:status',
@@ -223,6 +226,10 @@ export interface AppApi {
    * workspace with this record; main accepts a saved task only if it created it.
    */
   createTask(workspaceId: string, name: string): Promise<TaskResult<{ task: TaskRecord }>>;
+  /** New task on a workspace without a usable repository: why, and what "Set up Git here" would commit (nothing changes). */
+  taskSetupCheck(workspaceId: string): Promise<GitSetupCheck>;
+  /** Sets up what taskSetupCheck showed (its key); `include`: left-out files the user ticked. */
+  taskSetupRun(workspaceId: string, key: string, include: string[]): Promise<GitSetupResult>;
   /** A task workspace's branch against its base branch (read-only Git). */
   taskProgress(workspaceId: string): Promise<TaskResult<{ progress: TaskProgress }>>;
   /** Review: the files a task changed against where it left its base branch (read-only Git). */

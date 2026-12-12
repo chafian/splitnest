@@ -40,10 +40,11 @@ import { Sidebar } from './features/workspaces/Sidebar';
 import { WorkspaceView } from './features/workspaces/WorkspaceView';
 import { WelcomeGuide } from './features/workspaces/WelcomeGuide';
 import { NewTaskDialog, type NewTaskChoice } from './features/tasks/NewTaskDialog';
+import { TaskSetupDialog } from './features/tasks/TaskSetupDialog';
 import { ScVersionContext, TaskSummaryContext } from './features/tasks/DiffTab';
 import { ChangesPanel } from './features/tasks/ChangesPanel';
 import { SourceControlPanel } from './features/tasks/SourceControlPanel';
-import { taskShells, wslDistroOf } from './features/tasks/task-text';
+import { newTaskBlock, taskShells, wslDistroOf } from './features/tasks/task-text';
 import { FinishTaskDialog, type BranchResult, type FinishOutcome } from './features/tasks/FinishTaskDialog';
 import type { TaskError, TaskSummary } from '../shared/tasks';
 import { TRUST_TEXT, type TrustState } from '../shared/trust';
@@ -109,6 +110,8 @@ export function App() {
   const [gitStatuses, setGitStatuses] = useState<ReadonlyMap<string, GitStatus>>(() => new Map());
   /** Agent tasks: the workspace the New task dialog is open for, and each task's commits against its base. */
   const [taskFor, setTaskFor] = useState<string | null>(null);
+  /** New task on a workspace that can't start one yet: why, and Set up Git here (TaskSetupDialog). */
+  const [setupFor, setSetupFor] = useState<string | null>(null);
   /** The task workspace whose Review dialog is open. */
   /** The task workspace whose Finish dialog is open. */
   const [finishFor, setFinishFor] = useState<string | null>(null);
@@ -401,7 +404,7 @@ export function App() {
 
   // Switching workspace (sidebar, palette, shortcuts) always shows that workspace.
   useEffect(() => setView('workspace'), [state.activeWorkspaceId]);
-  const anyDialogOpen = paletteOpen || shortcutsOpen || !!renameId || !!confirm || !!renamingTabId || !!taskFor || !!finishFor;
+  const anyDialogOpen = paletteOpen || shortcutsOpen || !!renameId || !!confirm || !!renamingTabId || !!taskFor || !!setupFor || !!finishFor;
 
   // Keep keyboard focus on the active pane's active tab.
   const activePaneId = activeWorkspace?.activePaneId ?? null;
@@ -771,7 +774,12 @@ export function App() {
       pushToast('warning', `At most ${LIMITS.maxWorkspaces} workspaces are supported, and each task is one.`);
       return;
     }
-    setTaskFor(workspaceId);
+    const w = stateRef.current.workspaces.find((x) => x.id === workspaceId);
+    if (!w || w.task) return;
+    // No repository with a commit (or not trusted): explained first, with Set up Git here.
+    const block = newTaskBlock(trustStates.get(workspaceId), stateRef.current.settings.showGitStatus ? (gitStatuses.get(workspaceId) ?? null) : undefined, w.rootPath);
+    if (block) setSetupFor(workspaceId);
+    else setTaskFor(workspaceId);
   };
 
   /**
@@ -1476,6 +1484,7 @@ export function App() {
         liveCounts={liveCounts}
         agentCounts={agentCounts}
         gitStatuses={state.settings.showGitStatus ? gitStatuses : NO_GIT}
+        gitShown={state.settings.showGitStatus}
         trustStates={trustStates}
         onTrust={askTrust}
         ports={portsByWorkspace}
@@ -1658,6 +1667,18 @@ export function App() {
         onClose={() => setRenameId(null)}
       />
       <ConfirmDialog request={confirm} onClose={() => setConfirm(null)} />
+      <TaskSetupDialog
+        workspace={state.workspaces.find((w) => w.id === setupFor) ?? null}
+        onReady={(id) => {
+          setSetupFor(null);
+          setTaskFor(id);
+        }}
+        onTrust={(id) => {
+          setSetupFor(null);
+          askTrust(id);
+        }}
+        onClose={() => setSetupFor(null)}
+      />
       <NewTaskDialog
         open={!!taskFor}
         workspace={state.workspaces.find((w) => w.id === taskFor) ?? null}

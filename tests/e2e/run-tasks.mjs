@@ -392,16 +392,19 @@ try {
     if (existsSync(path.join(`${proj}.worktrees`, 'fix-login-2'))) throw new Error('created on cancel');
   });
 
-  await step('a workspace that is not a Git repository: the dialog says so and Create stays off', async () => {
+  await step('a workspace that is not a Git repository: the button is dimmed, and it explains instead of the task dialog', async () => {
     await page.click('button[aria-label^="New workspace from folder"]');
     await until(async () => (await page.$$('.sidebar__list .ws-item:not(.ws-item--page)')).length === 4, 'plain workspace');
-    if (await page.$('[aria-label="New agent task from not a repo"]')) throw new Error('task button on a folder without Git');
+    const button = await page.waitForSelector('[aria-label="New agent task from not a repo"]', { state: 'attached', timeout: 15_000 });
+    if ((await button.getAttribute('data-blocked')) !== 'true') throw new Error('task button not dimmed on a folder without Git');
     if (!(await palette(page, 'New agent task…'))) throw new Error('command disabled');
-    await page.fill('[data-testid="task-name"]', 'x');
-    const problem = await page.waitForSelector('[data-testid="task-problem"]', { timeout: 10_000 });
-    if (!(await problem.textContent()).includes('isn’t in a Git repository')) throw new Error(await problem.textContent());
-    if (!(await page.$eval('[data-testid="task-create"]', (b) => b.disabled))) throw new Error('Create enabled');
+    const box = await page.waitForSelector('[data-testid="setup-dialog"]:not([data-kind="checking"])', { timeout: 15_000 });
+    const kind = await box.getAttribute('data-kind');
+    // Set up Git here (or, without a Git name and email, why not); never the task dialog.
+    if (kind !== 'setup' && kind !== 'refused') throw new Error(`dialog: ${kind}`);
+    if (await page.$('[data-testid="task-name"]')) throw new Error('task dialog shown');
     await page.keyboard.press('Escape');
+    await page.waitForSelector('[data-testid="setup-dialog"]', { state: 'detached' });
   });
 
   await step('main refuses a saved task it didn’t create (the page can’t change a task’s branch or folders)', async () => {
