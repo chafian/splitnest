@@ -2,7 +2,7 @@
 
 All notable changes to SplitNest. Release notes on GitHub are taken from the section for each version.
 
-## 0.6.0 (unreleased)
+## 0.6.0 (2026-12-12)
 
 An info bar above each terminal that follows `cd`, an optional terminal background, and New agent task on every workspace, with *Set up Git here* for folders that aren't in a repository yet.
 
