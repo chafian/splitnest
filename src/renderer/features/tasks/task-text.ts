@@ -2,6 +2,7 @@
 import type { TaskProgress, TaskSummary, WorkspaceTask } from '../../../shared/tasks';
 import { shortCount } from '../workspaces/git-label';
 import type { GitStatus } from '../../../shared/types';
+import type { TrustState } from '../../../shared/trust';
 
 /** "2 commits" on the task branch that its base doesn't have yet (and how far the base moved on). */
 export function taskProgressText(p: TaskProgress | undefined): string | null {
@@ -84,4 +85,26 @@ export function taskFacts(s: TaskSummary | undefined, base: string): TaskFact[] 
   else if (s.ahead > 0) out.push({ text: `${s.ahead} to merge`, tone: 'info' });
   if (s.behind) out.push({ text: `${base} ahead ${s.behind}`, tone: 'quiet' });
   return out;
+}
+
+/**
+ * Why New task can't start on this workspace yet (null: it can; the task dialog checks the rest).
+ * The button stays visible either way: clicking it explains and offers the next step. `status`:
+ * the sidebar's Git state (null: no repository found), undefined when the sidebar doesn't check Git.
+ */
+export function newTaskBlock(trust: TrustState | undefined, status: GitStatus | null | undefined, rootPath: string): string | null {
+  // Inside WSL: the sidebar doesn't check Git there; the task dialog does.
+  if (wslDistroOf(rootPath)) return null;
+  if (trust === 'ask' || trust === 'restricted') return 'Trust this project first: SplitNest doesn’t run Git in it until you do.';
+  if (status === undefined) return null;
+  if (!status) return 'No Git repository with a commit was found here. Click to see why, and to set up Git.';
+  if (status.initial) return 'This repository has no commits yet. A task starts from a commit: click to make the first one.';
+  return null;
+}
+
+/** A file size as the setup dialog shows it. */
+export function sizeText(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(bytes < 10 * 1024 ? 1 : 0)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(bytes < 10 * 1024 * 1024 ? 1 : 0)} MB`;
 }

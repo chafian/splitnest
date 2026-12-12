@@ -30,6 +30,8 @@ export interface GitRunOptions {
   timeoutMs?: number;
   /** Git may reach remotes (see above). */
   transports?: boolean;
+  /** Written to Git's standard input (Windows Git only; a list of paths for --pathspec-from-file). */
+  input?: string;
 }
 
 export interface GitRunner {
@@ -72,6 +74,7 @@ export function createWindowsGitRunner(deps: WindowsGitDeps): GitRunner {
     if (!file) return null;
     const r = await deps.run(file, ['-c', 'core.fsmonitor=false', '-c', 'core.quotepath=off', ...SAFE_SETTINGS, '-C', cwd, ...args], {
       timeoutMs: options?.timeoutMs ?? GIT_TIMEOUT_MS,
+      ...(options?.input !== undefined ? { input: options.input } : {}),
       env: withCeiling(options?.transports ? withTransports : base, cwd, deps.home),
     });
     return { code: r.code, stdout: r.stdout.toString('utf8'), stderr: r.stderr.toString('utf8'), timedOut: r.timedOut, ...(r.overflow ? { overflow: true } : {}) };

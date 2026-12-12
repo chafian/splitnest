@@ -92,7 +92,7 @@ await step('Don’t trust: restricted, no Git, no branch line, no Source Control
   await sleep(5000);
   if ((await runs()) !== 0) throw new Error(`Git ran ${await runs()} times while restricted`);
   if (await branch('trust-me')) throw new Error('branch shown while restricted');
-  if (await page.$(`${row('trust-me')} button[aria-label^="New agent task"]`)) throw new Error('New task offered while restricted');
+  if ((await page.getAttribute(`${row('trust-me')} button[aria-label^="New agent task"]`, 'data-blocked')) !== 'true') throw new Error('New task not dimmed while restricted');
   const d = decisions();
   if (!d || d.length !== 1 || d[0].decision !== 'restricted') throw new Error(`trust.json: ${JSON.stringify(d)}`);
 });
@@ -104,7 +104,7 @@ await step('changing the answer to Trust starts the Git status', async () => {
   const ms = await until(async () => (await branch('trust-me')) === 'main', 'branch shown after Trust');
   if (await chip('trust-me')) throw new Error('chip still shown');
   if ((await runs()) < 1) throw new Error('no Git check');
-  if (!(await page.$(`${row('trust-me')} button[aria-label^="New agent task"]`))) throw new Error('New task not offered');
+  if ((await page.getAttribute(`${row('trust-me')} button[aria-label^="New agent task"]`, 'data-blocked')) !== null) throw new Error('New task still dimmed after Trust');
   return { ms, runs: await runs() };
 });
 

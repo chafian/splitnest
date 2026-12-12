@@ -21,6 +21,8 @@ import type { OpenFileWatcher } from './file-watch';
 import type { AgentMonitor } from './agent-monitor';
 import type { GitStatusService } from './git-status';
 import { taskFailure, type TaskService } from './task-service';
+import type { GitSetupService } from './git-setup';
+import { GIT_SETUP_MESSAGES, type GitSetupErrorCode } from '../shared/git-setup';
 import type { TaskSummaries } from './task-summaries';
 import type { TaskFolderWatcher } from './task-watch';
 import { taskRecordKey } from '../shared/tasks';
@@ -64,6 +66,8 @@ export interface IpcContext {
   notifications: NotificationService;
   paste: PasteService;
   sourceControl: SourceControlService;
+  /** "Set up Git here" / "Make a first commit" for New task (src/main/git-setup.ts). */
+  gitSetup: GitSetupService;
   /** Which project folders the user trusts: Git runs by itself only there (src/main/trust.ts). */
   trust: TrustStore;
   /** The user's home folder (where the search for a .git entry stops). */
@@ -237,6 +241,32 @@ export function registerIpc(ctx: IpcContext): void {
     return listDirectory(workspace.rootPath, relativePath);
   });
 
+  // New task where there is no repository with a commit yet: main looks, the user confirms.
+  const setupFailure = (code: GitSetupErrorCode) => ({ code, message: GIT_SETUP_MESSAGES[code] });
+  const setupParent = (workspaceId: unknown) => {
+    if (!ctx.store.state.settings.agentTasks) return { error: setupFailure('DISABLED') };
+    const w = workspaceOf(workspaceId);
+    return w && !w.task ? { workspace: w } : { error: setupFailure('WORKSPACE_NOT_FOUND') };
+  };
+  handle(IPC.taskSetupCheck, async (_event, workspaceId) => {
+    const p = setupParent(workspaceId);
+    if ('error' in p) return { kind: 'refused', error: p.error };
+    return ctx.gitSetup.check(p.workspace.rootPath, isTrusted(p.workspace));
+  });
+  handle(IPC.taskSetupRun, async (_event, workspaceId, key, include) => {
+    const p = setupParent(workspaceId);
+    if ('error' in p) return { ok: false, error: p.error };
+    const w = p.workspace;
+    const r = await ctx.gitSetup.run(w.rootPath, isTrusted(w), key, include);
+    if (r.ok) {
+      // The user just made this repository (or its first commit): trusted, as they said so here.
+      if (!isTrusted(w)) await ctx.trust.set(trustFolderOf(w), 'trusted');
+      ctx.log.info('git set up for a workspace');
+      trustChanged();
+      ctx.gitStatus.request(w.id);
+    } else ctx.log.warn(`git setup not done (${r.error.code})`);
+    return r;
+  });
   handle(IPC.revealPath, (_event, workspaceId, relativePath) => {
     const workspace = isId(workspaceId) ? ctx.store.getWorkspace(workspaceId) : undefined;
     const target = workspace ? resolveInsideRoot(workspace.rootPath, relativePath) : null;

@@ -1,5 +1,5 @@
 import type { TaskSummary } from '../../../shared/tasks';
-import { taskCounts, taskTooltip, wslDistroOf } from '../tasks/task-text';
+import { newTaskBlock, taskCounts, taskTooltip } from '../tasks/task-text';
 import { useRef, type PointerEvent } from 'react';
 import type { GitStatus, Workspace } from '../../../shared/types';
 import type { TrustState } from '../../../shared/trust';
@@ -40,6 +40,8 @@ interface Props {
   onRemove(id: string): void;
   /** Agent tasks (preview setting): a New task button on rows in a Git repository. */
   tasksEnabled: boolean;
+  /** The sidebar checks Git (Settings › Workspaces): its result says whether New task can start. */
+  gitShown: boolean;
   /** Each task's summary (counts against where it left its base branch). */
   taskSummaries: ReadonlyMap<string, TaskSummary>;
   onNewTask(id: string): void;
@@ -132,6 +134,7 @@ export function Sidebar(props: Props) {
           const summary = w.task ? props.taskSummaries.get(w.id) : undefined;
           const counts = w.task ? taskCounts(summary) : null;
           const trust = props.trustStates.get(w.id);
+          const taskBlock = w.task ? null : newTaskBlock(trust, props.gitShown ? (gitStatus ?? null) : undefined, w.rootPath);
           const description =
             `${panes} ${panes === 1 ? 'pane' : 'panes'}, ${terminals} ${terminals === 1 ? 'terminal' : 'terminals'}, ${shellsRunningLabel(live)}` +
             (agentText ? `, ${agentText}` : '') +
@@ -238,12 +241,14 @@ export function Sidebar(props: Props) {
                   {props.tasksEnabled && w.task && (
                     <IconButton icon="files" label={`Review changes in ${w.name}`} description="Files the task changed and their diffs." size="sm" onClick={() => props.onReviewTask(w.id)} />
                   )}
-                  {props.tasksEnabled && !w.task && trust === 'trusted' && (gitStatus || wslDistroOf(w.rootPath)) && (
+                  {props.tasksEnabled && !w.task && (
                     <IconButton
                       icon="gitBranch"
                       label={`New agent task from ${w.name}`}
-                      description="A new folder and Git branch for an agent to work in."
+                      description={taskBlock ?? 'A new folder and Git branch for an agent to work in.'}
                       size="sm"
+                      className={taskBlock ? 'icon-button--muted' : undefined}
+                      data-blocked={taskBlock ? 'true' : undefined}
                       onClick={() => props.onNewTask(w.id)}
                     />
                   )}
