@@ -16,6 +16,8 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { CLI_LIMITS, CliRateLimit, parseCliRequest, type CliAction, type CliReply, type CliRequest } from '../shared/cli';
 import type { CliCaller } from './session-broker';
 import { isWslRoot } from './git-status';
+import { LIMITS } from '../shared/types';
+import { isAbsoluteWindowsPath } from '../shared/validation';
 
 export interface CliServerDeps {
   /** The setting (Settings › Workspaces); off: every request is refused. */
@@ -38,8 +40,10 @@ const pipePath = (name: string) => `\\\\.\\pipe\\${name}`;
 
 /** A folder `splitnest open` may open: a local drive or a WSL folder, never a network share. */
 export function openablePath(p: string): string | null {
-  if (!path.win32.isAbsolute(p) || p.length > CLI_LIMITS.maxPathLength) return null;
+  // Also what a saved workspace must be (validation.ts isAbsoluteWindowsPath): no control characters.
+  if (!path.win32.isAbsolute(p) || p.length > CLI_LIMITS.maxPathLength || /[\u0000-\u001f\u007f]/.test(p)) return null;
   const n = path.win32.normalize(p);
+  if (!isAbsoluteWindowsPath(n)) return null;
   if (n.startsWith('\\\\')) return isWslRoot(n) ? n.replace(/\\+$/, '') : null;
   if (!/^[A-Za-z]:\\/.test(n)) return null;
   return n.length > 3 ? n.replace(/\\+$/, '') : n;
@@ -89,6 +93,7 @@ export class CliServer {
   private serve(socket: net.Socket): void {
     let buffer = '';
     let done = false;
+    let taken = false; // the one request line was read
     const finish = (reply: CliReply) => {
       if (done) return;
       done = true;
@@ -102,7 +107,7 @@ export class CliServer {
     socket.setEncoding('utf8');
     socket.on('error', () => undefined);
     socket.on('data', (chunk: string) => {
-      if (done) return;
+      if (done || taken) return;
       buffer += chunk;
       const nl = buffer.indexOf('\n');
       if (nl < 0) {
@@ -114,6 +119,9 @@ export class CliServer {
         return;
       }
       const line = buffer.slice(0, nl).replace(/\r$/, '');
+      // One request per connection: anything sent after the line is ignored, never buffered or run.
+      taken = true;
+      buffer = '';
       clearTimeout(timer);
       void this.handle(line).then(finish, () => finish({ ok: false, message: 'SplitNest could not do that.' }));
     });
@@ -144,7 +152,8 @@ export class CliServer {
         if (!folder) return { ok: false, message: 'Only a folder on this PC or in WSL can be opened (not a network share).' };
         if (!(await this.deps.isDirectory(folder))) return { ok: false, message: 'That folder does not exist.' };
         this.deps.allowFolder(folder);
-        const name = path.win32.basename(folder) || folder;
+        // As the folder picker names it (ipc.ts), so the workspace can be saved.
+        const name = (path.win32.basename(folder) || folder).slice(0, LIMITS.maxNameLength);
         return { id, cmd: 'open', path: folder, name };
       }
       case 'split':

@@ -1,5 +1,6 @@
 // The `splitnest` command's open, split and task: request checks, keys per terminal, limits and
-// the window round trip (no pipe here; tests/pty/cli-command.test.ts uses the real one).
+// the window round trip (the real command over the real pipe: tests/pty/cli-command.test.ts).
+import net from 'node:net';
 import { describe, expect, it } from 'vitest';
 import { CLI_PIPE_VAR, CLI_TOKEN_VAR, CliRateLimit, parseCliReply, parseCliRequest, type CliAction } from '../../src/shared/cli';
 import { CliServer, openablePath, type CliServerDeps } from '../../src/main/cli-server';
@@ -64,6 +65,9 @@ describe('splitnest requests', () => {
     expect(openablePath('\\\\server\\share\\app')).toBeNull();
     expect(openablePath('\\\\?\\C:\\code')).toBeNull();
     expect(openablePath('relative\\path')).toBeNull();
+    // Never one a saved workspace couldn't have (it would stop the window's state from saving).
+    expect(openablePath('C:\\code\\a\nb')).toBeNull();
+    expect(openablePath('C:\\code\\a\u007fb')).toBeNull();
   });
 });
 
@@ -101,6 +105,34 @@ describe('CliServer', () => {
     expect(actions[2]).toMatchObject({ cmd: 'open', path: 'C:\\code\\app', name: 'app' });
     expect(allowed).toEqual(['C:\\code\\app']); // only the checked folder may be saved
     expect(new Set(actions.map((a) => a.id)).size).toBe(3);
+  });
+
+  it('names an opened folder as the picker does: at most 120 characters', async () => {
+    const long = `C:\\${'x'.repeat(300)}`;
+    const { server, actions } = setup({ isDirectory: async (p) => p === long });
+    expect((await server.handle(line({ cmd: 'open', path: long }))).ok).toBe(true);
+    expect(actions[0]?.cmd === 'open' && actions[0].name.length).toBe(120);
+  });
+
+  it.skipIf(process.platform !== 'win32')('one request per connection: lines after the first are never run', async () => {
+    const { server, actions } = setup();
+    await server.start();
+    try {
+      const reply = await new Promise<string>((resolve, reject) => {
+        const c = net.connect(`\\\\.\\pipe\\${server.pipeName()}`);
+        let buf = '';
+        c.setEncoding('utf8');
+        c.on('connect', () => c.write(`${line({ cmd: 'split', direction: 'down' })}\n${line({ cmd: 'split', direction: 'right' })}\n${'y'.repeat(64 * 1024)}`));
+        c.on('data', (d) => (buf += d));
+        c.on('close', () => resolve(buf));
+        c.on('error', reject);
+      });
+      expect(JSON.parse(reply)).toEqual({ ok: true, message: 'done' });
+      expect(actions).toHaveLength(1);
+      expect(actions[0]).toMatchObject({ direction: 'down' });
+    } finally {
+      server.stop();
+    }
   });
 
   it('refuses an unknown or ended terminal, when off, and folders that are missing or on a share', async () => {
