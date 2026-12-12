@@ -1,7 +1,8 @@
 // Session authorization and ownership. Every terminal session belongs to one
 // renderer (webContents) and one workspace pane. Requests for sessions the
 // caller does not own are rejected.
-import { randomUUID } from 'node:crypto';
+import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
+import { CLI_PIPE_VAR, CLI_TOKEN_VAR } from '../shared/cli';
 import type { HostEvent, HostRequest } from '../shared/pty-protocol';
 import {
   LIMITS,
@@ -46,6 +47,8 @@ interface SessionRecord {
   linuxCwd?: string;
   /** The folder the shell was started in. */
   cwd?: string;
+  /** SHA-256 of the `splitnest` command's key for this terminal (the key itself isn't kept). */
+  cliKey?: Buffer;
 }
 
 export interface SessionProcess {
@@ -72,7 +75,22 @@ export interface BrokerOptions {
   idFactory?: () => string;
   /** Output arrived from a session in this workspace (Git status checks follow terminal activity). */
   onOutput?: (workspaceId: string) => void;
+  /**
+   * The `splitnest` command's pipe, while it is on: each new terminal then gets its own random key
+   * in its environment, valid until that terminal ends (cli-server.ts).
+   */
+  cliPipe?: () => string | null;
 }
+
+/** The terminal a `splitnest` request came from. */
+export interface CliCaller {
+  sessionId: string;
+  ownerId: number;
+  workspaceId: string;
+  paneId: string;
+}
+
+const hashKey = (key: string): Buffer => createHash('sha256').update(key, 'utf8').digest();
 
 const forbidden = (message: string): AppError => ({ code: 'FORBIDDEN', message });
 
@@ -84,6 +102,7 @@ export class SessionBroker {
   private readonly spawnTimeoutMs: number;
   private readonly idFactory: () => string;
   private readonly onOutput: (workspaceId: string) => void;
+  private readonly cliPipe: () => string | null;
 
   constructor(
     private readonly transport: HostTransport,
@@ -95,6 +114,19 @@ export class SessionBroker {
     this.spawnTimeoutMs = options.spawnTimeoutMs ?? 15000;
     this.idFactory = options.idFactory ?? randomUUID;
     this.onOutput = options.onOutput ?? (() => undefined);
+    this.cliPipe = options.cliPipe ?? (() => null);
+  }
+
+  /** The running terminal whose key this is, or null (unknown, ended, or still starting). */
+  cliCaller(key: string): CliCaller | null {
+    if (!/^[0-9a-f]{64}$/.test(key)) return null;
+    const h = hashKey(key);
+    for (const s of this.sessions.values()) {
+      if (s.cliKey && s.status === 'running' && timingSafeEqual(s.cliKey, h)) {
+        return { sessionId: s.id, ownerId: s.ownerId, workspaceId: s.workspaceId, paneId: s.paneId };
+      }
+    }
+    return null;
   }
 
   liveCount(ownerId?: number): number {
@@ -135,7 +167,15 @@ export class SessionBroker {
       // WSL: a marker every Linux process of this terminal inherits, so agents can be found there.
       const distro = request.profileId.startsWith('wsl:') ? request.profileId.slice(4) : undefined;
       const marker = distro ? newWslMarker() : undefined;
-      const env = marker ? withWslMarker(marker, resolved.launch.env) : resolved.launch.env;
+      let env = marker ? withWslMarker(marker, resolved.launch.env) : resolved.launch.env;
+      // The `splitnest` command: this terminal's own key and the pipe (WSL: passed into Linux and
+      // back out to the Windows side of the command, so no WSLENV flag).
+      const pipe = this.cliPipe();
+      const cliKey = pipe ? randomBytes(32).toString('hex') : null;
+      if (pipe && cliKey) {
+        const wslenv = distro ? [env?.WSLENV, CLI_TOKEN_VAR, CLI_PIPE_VAR].filter(Boolean).join(':') : undefined;
+        env = { ...env, [CLI_TOKEN_VAR]: cliKey, [CLI_PIPE_VAR]: pipe, ...(wslenv ? { WSLENV: wslenv } : {}) };
+      }
       const record: SessionRecord = {
         id: sessionId,
         ownerId,
@@ -143,6 +183,7 @@ export class SessionBroker {
         paneId: request.paneId,
         status: 'starting',
         cwd: resolved.launch.cwd,
+        ...(cliKey ? { cliKey: hashKey(cliKey) } : {}),
       };
       this.sessions.set(sessionId, record);
       const spawned = await new Promise<{ ok: true; pid: number; repaintsOnResize: boolean } | { ok: false; message: string }>((resolve) => {

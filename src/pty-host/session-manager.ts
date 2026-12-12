@@ -75,6 +75,10 @@ const PARENT_SESSION_VARS = new Set(
     'VSCODE_GIT_ASKPASS_MAIN',
     'VSCODE_GIT_ASKPASS_EXTRA_ARGS',
     'VSCODE_IPC_HOOK_CLI',
+    // Another SplitNest's terminal (SplitNest started from one): its `splitnest` command key and
+    // pipe must never reach this one's shells (each terminal gets its own, or none).
+    'SPLITNEST_CLI_TOKEN',
+    'SPLITNEST_CLI_PIPE',
   ].map((n) => n.toUpperCase()),
 );
 

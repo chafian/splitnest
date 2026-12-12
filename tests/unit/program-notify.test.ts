@@ -155,7 +155,8 @@ describe('the splitnest command', () => {
     expect(SPLITNEST_CMD).toContain('\r\n');
     expect(SPLITNEST_SH).not.toContain('\r');
     expect(SPLITNEST_SH.startsWith('#!/bin/sh\n')).toBe(true);
-    expect(SPLITNEST_PS1).toContain('${e}]99;i=splitnest${d}:p=${p}:e=1;${b64}${bel}');
+    expect(SPLITNEST_PS1).toContain("[Console]::Out.Write($e + ']99;i=splitnest' + $d + ':p=' + $p + ':e=1;' + $b64 + $bel)");
+    expect(SPLITNEST_PS1.replace(/\r\n/g, '')).not.toContain('\n');
   });
 
   it('appends its folder to PATH once, after the user’s own folders', () => {

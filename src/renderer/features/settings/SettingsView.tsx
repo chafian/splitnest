@@ -606,7 +606,7 @@ export function SettingsView({ active, section, onSection, settings, systemDark,
               <Row
                 title="Agent tasks"
                 hint={
-                  'On by default. New agent task, on workspaces in a Git repository: SplitNest creates a Git worktree (a folder next to the repository) on a ' +
+                  'On by default. New agent task, on every workspace (it says what is missing, such as a Git repository): SplitNest creates a Git worktree (a folder next to the repository) on a ' +
                   'new branch splitnest/<name>, opens it as a workspace under the one it came from, and can start Claude Code, Codex or Gemini CLI ' +
                   'there, so several agents work on one repository without editing the same files. Review shows what a task changed; Finish ' +
                   'commits, merges it into the branch it came from and deletes its folder and branch. Tasks run in PowerShell, or in WSL for a ' +
@@ -614,6 +614,17 @@ export function SettingsView({ active, section, onSection, settings, systemDark,
                   'branch are ordinary Git ones, so Git works on them as usual.'
                 }
                 control={<Switch label="Agent tasks" checked={settings.agentTasks} onChange={(v) => onChange({ agentTasks: v })} />}
+              />
+              <Row
+                title="splitnest command"
+                hint={
+                  'On by default. In SplitNest’s terminals, splitnest open [folder] opens a folder as a workspace, splitnest split [--right|--down] splits ' +
+                  'that terminal’s pane, and splitnest task NAME opens the New agent task dialog filled in (nothing starts until you click Create task). ' +
+                  'Agents and scripts running in those terminals can use it too, so it can’t do more: it can’t finish, merge or discard a task, read ' +
+                  'or type into terminals, or list your workspaces, and a project still asks whether you trust it. Off: the command refuses, and new ' +
+                  'terminals don’t get its key. splitnest notify works either way.'
+                }
+                control={<Switch label="splitnest command" checked={settings.splitnestCommand} onChange={(v) => onChange({ splitnestCommand: v })} />}
               />
             </section>
           )}

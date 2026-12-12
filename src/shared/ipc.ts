@@ -25,6 +25,7 @@ import type {
 } from './types';
 import type { TrustDecision, TrustEntry, TrustState } from './trust';
 import type { GitSetupCheck, GitSetupResult } from './git-setup';
+import type { CliAction, CliReply } from './cli';
 
 /** IPC channel names. Each one has a single, specific purpose. */
 export const IPC = {
@@ -71,6 +72,8 @@ export const IPC = {
   trustEntries: 'tw:trust:entries',
   trustForget: 'tw:trust:forget',
   trustChanged: 'tw:trust:changed',
+  cliAction: 'tw:cli:action',
+  cliDone: 'tw:cli:done',
   notifyAgent: 'tw:notify:agent',
   notifyWithdraw: 'tw:notify:withdraw',
   notifyActivate: 'tw:notify:activate',
@@ -192,6 +195,10 @@ export interface AppApi {
   forgetTrust(folder: string): Promise<boolean>;
   /** A decision changed: ask for the states again. */
   onTrustChanged(listener: () => void): () => void;
+  /** A `splitnest` command request from a terminal (open, split, task), checked by main. */
+  onCliAction(listener: (action: CliAction) => void): () => void;
+  /** The answer to a `splitnest` request, shown in the terminal that asked. */
+  cliDone(id: string, reply: CliReply): void;
   /**
    * An agent event for a tab the user is not looking at, while SplitNest is in the background.
    * Main writes the notification text itself (see shared/notifications.ts); `in-app` means the

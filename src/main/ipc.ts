@@ -38,6 +38,7 @@ import type { Logger } from './logger';
 import type { SessionBroker } from './session-broker';
 import type { FolderStatusService } from './folder-status';
 import type { StateStore } from './state-store';
+import type { CliBridge } from './cli-bridge';
 
 export interface IpcContext {
   getWindow(): BrowserWindow | null;
@@ -72,6 +73,8 @@ export interface IpcContext {
   trust: TrustStore;
   /** The user's home folder (where the search for a .git entry stops). */
   home: string;
+  /** Answers to `splitnest` requests the window was asked to do (src/main/cli-bridge.ts). */
+  cliBridge: CliBridge;
   updates: {
     status(): UpdateStatus;
     setPrefs(prefs: UpdatePrefs): void;
@@ -90,7 +93,13 @@ export interface IpcContext {
 
 const MAX_CLIPBOARD_CHARS = 4 * 1024 * 1024;
 
-export function registerIpc(ctx: IpcContext): void {
+/** What main itself can do with the page's permissions (the `splitnest` command's open). */
+export interface IpcControl {
+  /** A folder main checked and is about to open as a workspace: the page may save it. */
+  allowRoot(folder: string): void;
+}
+
+export function registerIpc(ctx: IpcContext): IpcControl {
   // Roots the renderer may persist: those loaded from disk or chosen in the folder dialog.
   const allowedRoots = new Set<string>();
   const rootKey = (p: string) => path.win32.normalize(p).toLowerCase();
@@ -198,6 +207,7 @@ export function registerIpc(ctx: IpcContext): void {
     ctx.broker.close(event.sender.id, sessionId);
   });
 
+  on(IPC.cliDone, (_event, id, reply) => ctx.cliBridge.done(id, reply));
   on(IPC.sessionInput, (event, sessionId, data) => {
     ctx.broker.input(event.sender.id, sessionId, data);
   });
@@ -541,4 +551,5 @@ export function registerIpc(ctx: IpcContext): void {
   });
 
   ctx.log.info(`${PRODUCT.name} IPC registered`);
+  return { allowRoot: (folder) => allowedRoots.add(rootKey(folder)) };
 }

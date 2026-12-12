@@ -25,6 +25,8 @@ interface Props {
   wslAvailable: boolean;
   defaultProfileId: string | null;
   /** Creates the task; resolves with an error to show, or null when it was created. */
+  /** `splitnest task NAME`: the name and agent the dialog starts with. */
+  prefill?: { name: string; agent: TaskAgent | null } | null;
   onCreate(choice: NewTaskChoice): Promise<TaskError | null>;
   onClose(): void;
 }
@@ -44,7 +46,8 @@ export function NewTaskDialog(props: Props) {
 
   useEffect(() => {
     if (!open) return;
-    setName('');
+    setName(props.prefill?.name ?? '');
+    if (props.prefill) setAgent(props.prefill.agent);
     setPreview(null);
     setProblem(null);
     setBusy(false);

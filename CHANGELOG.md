@@ -2,6 +2,10 @@
 
 All notable changes to SplitNest. Release notes on GitHub are taken from the section for each version.
 
+## Unreleased
+
+- **`splitnest` command: open, split and task** (on by default; Settings › Workspaces › *splitnest command*): in a SplitNest terminal, `splitnest open [folder]` opens a folder as a workspace (or selects it), `splitnest split [--right|--down] [--shell SHELL]` splits that terminal's pane, and `splitnest task NAME [--agent claude|codex|gemini|none]` opens the New agent task dialog filled in: nothing starts until you click *Create task*. Works in PowerShell and in WSL (through Windows interop). Agents and scripts in those terminals can use it too, so it can't do more: it can't finish, merge or discard a task, read or type into terminals, or list your workspaces; a folder it opens is still asked about before Git runs there; network folders are refused, and a script can't open more than a few panes or dialogs a minute. Each terminal has its own key, valid only while that terminal runs, sent over a local pipe that changes every time SplitNest starts; text a terminal prints can't trigger it.
+
 ## 0.6.0 (2026-12-12)
 
 An info bar above each terminal that follows `cd`, an optional terminal background, and New agent task on every workspace, with *Set up Git here* for folders that aren't in a repository yet.
