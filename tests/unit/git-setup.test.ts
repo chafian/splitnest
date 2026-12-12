@@ -57,6 +57,8 @@ describe('why New task can’t start yet (the button stays, dimmed)', () => {
     expect(newTaskBlock('none', null, 'C:\\a')).toMatch(/No Git repository/);
     expect(newTaskBlock('trusted', null, 'C:\\a')).toMatch(/No Git repository/);
     expect(newTaskBlock('trusted', status({ initial: true }), 'C:\\a')).toMatch(/no commits/);
+    // Not a promise of a first commit: for the home folder the dialog refuses, and says why.
+    expect(newTaskBlock('trusted', status({ initial: true }), 'C:\\a')).toMatch(/click to see the next step/);
     expect(newTaskBlock('trusted', status(), 'C:\\a')).toBeNull();
   });
   it('nothing to say inside WSL or when the sidebar doesn’t check Git (the dialog checks)', () => {
