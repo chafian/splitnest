@@ -212,6 +212,8 @@ export interface AppSettings {
   notifyEstimated: boolean;
   /** Agent tasks: a Git worktree and branch per task (New agent task, Review, Finish). On by default; off hides them. */
   agentTasks: boolean;
+  /** The `splitnest` command may open folders, split panes and open the New agent task dialog (cli-server.ts). On by default. */
+  splitnestCommand: boolean;
 }
 
 /**
@@ -327,6 +329,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   notifyDetails: false,
   notifyEstimated: false,
   agentTasks: true,
+  splitnestCommand: true,
 };
 
 export function emptyState(): PersistedState {

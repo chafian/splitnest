@@ -221,6 +221,7 @@ export function validateSettings(value: unknown): AppSettings {
     notifyDetails: s.notifyDetails === true,
     notifyEstimated: s.notifyEstimated === true,
     agentTasks: s.agentTasks !== false,
+    splitnestCommand: s.splitnestCommand !== false,
   };
 }
 

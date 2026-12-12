@@ -12,7 +12,7 @@ import { IPC } from '../shared/ipc';
 import { PRODUCT } from '../shared/product';
 import type { SessionEvent } from '../shared/types';
 import { runFile } from './exec';
-import { registerIpc } from './ipc';
+import { registerIpc, type IpcControl } from './ipc';
 import { inTrustedRepository, TrustStore, trustFolderOf } from './trust';
 import { FolderStatusService } from './folder-status';
 import { createLaunchResolver, isDirectory, ShellCache } from './launch-resolver';
@@ -26,6 +26,8 @@ import { AgentUsageService } from './agent-usage';
 import { GitStatusService } from './git-status';
 import { createWindowsGitRunner, createWslGitRunner } from './git-runner';
 import { TaskService } from './task-service';
+import { CliBridge } from './cli-bridge';
+import { CliServer } from './cli-server';
 import { GitSetupService } from './git-setup';
 import { TaskSummaries } from './task-summaries';
 import { TaskFolderWatcher } from './task-watch';
@@ -174,8 +176,29 @@ broker = new SessionBroker(
   }),
   deliver,
   log,
-  { onOutput: (workspaceId) => gitStatus.noteOutput(workspaceId) },
+  { onOutput: (workspaceId) => gitStatus.noteOutput(workspaceId), cliPipe: () => cliServer.pipeName() },
 );
+
+// The `splitnest` command's open, split and task (cli-server.ts): checked here, done by the window.
+let ipcControl: IpcControl | null = null;
+const cliBridge = new CliBridge(() => {
+  const win = mainWindow;
+  if (!win || win.isDestroyed()) return null;
+  return { id: win.webContents.id, send: (action) => win.webContents.send(IPC.cliAction, action) };
+});
+const cliServer = new CliServer({
+  enabled: () => store.state.settings.splitnestCommand,
+  caller: (key) => broker.cliCaller(key),
+  isDirectory,
+  allowFolder: (folder) => ipcControl?.allowRoot(folder),
+  perform: (ownerId, action) => cliBridge.perform(ownerId, action),
+  focusWindow: () => {
+    if (!mainWindow || mainWindow.isDestroyed()) return;
+    if (mainWindow.isMinimized()) mainWindow.restore();
+    mainWindow.focus();
+  },
+  log,
+});
 
 /** Editor tabs with unsaved changes, as last reported by the renderer. */
 let unsavedEditors = 0;
@@ -682,6 +705,7 @@ async function shutdown(): Promise<void> {
   // Before the shells end: an agent ending because SplitNest quits must not clear what Resume reopens.
   agentMonitor.stop();
   agentUsage.stop();
+  cliServer.stop();
   await broker.shutdown(3000);
   await store.flush();
   host.stop();
@@ -744,7 +768,7 @@ void app.whenReady().then(async () => {
   }
   Menu.setApplicationMenu(null);
   applySecurityPolicy();
-  registerIpc({
+  ipcControl = registerIpc({
     getWindow: () => mainWindow,
     isTrustedUrl,
     store,
@@ -760,6 +784,7 @@ void app.whenReady().then(async () => {
     gitStatus,
     tasks,
     gitSetup,
+    cliBridge,
     taskSummaries,
     taskWatcher,
     folderStatus,
@@ -816,6 +841,7 @@ void app.whenReady().then(async () => {
     },
     (e: unknown) => log.warn(`the splitnest command could not be set up: ${(e as NodeJS.ErrnoException).code ?? 'error'}`),
   );
+  await cliServer.start();
   void paste.cleanup(PASTE_MAX_AGE_MS).catch(() => 0);
   pasteCleanupTimer = setInterval(() => void paste.cleanup(PASTE_MAX_AGE_MS).catch(() => 0), 60 * 60 * 1000);
   pasteCleanupTimer.unref();

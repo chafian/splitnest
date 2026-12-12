@@ -9,6 +9,7 @@ import type { UpdateStatus } from '../shared/updates';
 import type { NoticeTarget } from '../shared/notifications';
 import type { FileChangedEvent, GitStatus, SessionEvent } from '../shared/types';
 import type { TaskSummary } from '../shared/tasks';
+import type { CliAction } from '../shared/cli';
 
 const sessionListeners = new Set<(event: SessionEvent) => void>();
 ipcRenderer.on(IPC.sessionEvent, (_event, payload: SessionEvent) => {
@@ -71,6 +72,11 @@ ipcRenderer.on(IPC.gitStatus, (_event, payload: { workspaceId: string; status: G
 const folderListeners = new Set<(event: { sessionId: string; folder: string; status: GitStatus | null }) => void>();
 ipcRenderer.on(IPC.folderStatus, (_event, payload: { sessionId: string; folder: string; status: GitStatus | null }) => {
   for (const listener of folderListeners) listener(payload);
+});
+
+const cliListeners = new Set<(action: CliAction) => void>();
+ipcRenderer.on(IPC.cliAction, (_event, payload: CliAction) => {
+  for (const listener of cliListeners) listener(payload);
 });
 
 const trustListeners = new Set<() => void>();
@@ -220,6 +226,13 @@ const api: AppApi = {
   setTrust: (workspaceId, decision) => ipcRenderer.invoke(IPC.trustSet, workspaceId, decision),
   getTrustEntries: () => ipcRenderer.invoke(IPC.trustEntries),
   forgetTrust: (folder) => ipcRenderer.invoke(IPC.trustForget, folder),
+  onCliAction: (listener) => {
+    cliListeners.add(listener);
+    return () => {
+      cliListeners.delete(listener);
+    };
+  },
+  cliDone: (id, reply) => ipcRenderer.send(IPC.cliDone, id, reply),
   onTrustChanged: (listener) => {
     trustListeners.add(listener);
     return () => {

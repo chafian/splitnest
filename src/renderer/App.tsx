@@ -46,7 +46,8 @@ import { ChangesPanel } from './features/tasks/ChangesPanel';
 import { SourceControlPanel } from './features/tasks/SourceControlPanel';
 import { newTaskBlock, taskShells, wslDistroOf } from './features/tasks/task-text';
 import { FinishTaskDialog, type BranchResult, type FinishOutcome } from './features/tasks/FinishTaskDialog';
-import type { TaskError, TaskSummary } from '../shared/tasks';
+import { isTaskName, type TaskAgent, type TaskError, type TaskSummary } from '../shared/tasks';
+import type { CliAction, CliReply } from '../shared/cli';
 import { TRUST_TEXT, type TrustState } from '../shared/trust';
 import { canAddPane, canAddTab, initialState, reducer } from './features/workspaces/workspace-state';
 
@@ -110,6 +111,8 @@ export function App() {
   const [gitStatuses, setGitStatuses] = useState<ReadonlyMap<string, GitStatus>>(() => new Map());
   /** Agent tasks: the workspace the New task dialog is open for, and each task's commits against its base. */
   const [taskFor, setTaskFor] = useState<string | null>(null);
+  /** `splitnest task NAME`: what the New agent task dialog starts with for that workspace. */
+  const [taskPrefill, setTaskPrefill] = useState<{ workspaceId: string; name: string; agent: TaskAgent | null } | null>(null);
   /** New task on a workspace that can't start one yet: why, and Set up Git here (TaskSetupDialog). */
   const [setupFor, setSetupFor] = useState<string | null>(null);
   /** The task workspace whose Review dialog is open. */
@@ -429,20 +432,23 @@ export function App() {
   const addWorkspace = async () => {
     const picked = await api.pickFolder();
     if (!picked) return;
-    const existing = stateRef.current.workspaces.find((w) => samePath(w.rootPath, picked.path));
+    const r = openWorkspaceAt(picked.path, picked.suggestedName);
+    if (r.kind === 'existing') pushToast('info', `That folder is already open as “${r.name}”.`);
+    else if (r.kind === 'limit') pushToast('warning', `At most ${LIMITS.maxWorkspaces} workspaces are supported.`);
+  };
+
+  /** Opens a folder as a new workspace with one terminal, or selects the one already open there. */
+  const openWorkspaceAt = (folder: string, name: string): { kind: 'opened' | 'existing'; name: string } | { kind: 'limit' } => {
+    const existing = stateRef.current.workspaces.find((w) => samePath(w.rootPath, folder));
     if (existing) {
       dispatch({ type: 'activateWorkspace', workspaceId: existing.id });
-      pushToast('info', `That folder is already open as “${existing.name}”.`);
-      return;
+      return { kind: 'existing', name: existing.name };
     }
-    if (stateRef.current.workspaces.length >= LIMITS.maxWorkspaces) {
-      pushToast('warning', `At most ${LIMITS.maxWorkspaces} workspaces are supported.`);
-      return;
-    }
+    if (stateRef.current.workspaces.length >= LIMITS.maxWorkspaces) return { kind: 'limit' };
     const workspaceId = uid();
     dispatch({
       type: 'addWorkspace',
-      workspace: { id: workspaceId, name: picked.suggestedName, rootPath: picked.path, layout: null, activePaneId: null },
+      workspace: { id: workspaceId, name, rootPath: folder, layout: null, activePaneId: null },
     });
     const profileId = defaultRef.current;
     if (profileId) {
@@ -451,6 +457,7 @@ export function App() {
       freshTabs.add(tabId);
       dispatch({ type: 'addPane', workspaceId, paneId, tabId, splitId: uid(), profileId });
     }
+    return { kind: 'opened', name };
   };
 
   const addPane = (workspace: Workspace, profileId: string, direction?: SplitDirection, targetPaneId?: string) => {
@@ -781,6 +788,67 @@ export function App() {
     if (block) setSetupFor(workspaceId);
     else setTaskFor(workspaceId);
   };
+
+  /**
+   * A `splitnest` request from a terminal, already checked by main (cli-server.ts): open a folder,
+   * split the terminal's pane, or open the New agent task dialog (the user still clicks Create).
+   */
+  const runCli = (a: CliAction): CliReply => {
+    const s = stateRef.current;
+    switch (a.cmd) {
+      case 'open': {
+        const r = openWorkspaceAt(a.path, a.name);
+        if (r.kind === 'limit') return { ok: false, message: `SplitNest has the most workspaces it supports (${LIMITS.maxWorkspaces}). Remove one first.` };
+        return { ok: true, message: r.kind === 'existing' ? `That folder is already open in SplitNest as "${r.name}": selected it.` : `Opened "${r.name}" in SplitNest.` };
+      }
+      case 'split': {
+        const ws = s.workspaces.find((w) => w.id === a.workspaceId);
+        // A session's pane id is its terminal tab's id: the pane is the one holding that tab.
+        const pane = ws ? listPanes(ws.layout).find((p) => p.tabs.some((t) => t.id === a.paneId)) : undefined;
+        if (!ws || !pane) return { ok: false, message: 'The pane of this terminal is no longer open.' };
+        if (!canAddPane(ws)) return { ok: false, message: `A workspace can have at most ${LIMITS.maxPanesPerWorkspace} panes.` };
+        const profiles = discovery?.profiles ?? [];
+        let shell: string | null;
+        if (a.shell === null) {
+          const asking = pane.tabs.find((t) => t.id === a.paneId);
+          shell = asking && isTerminalTab(asking) ? asking.profileId : defaultRef.current;
+        } else {
+          const want = a.shell.toLowerCase();
+          const found =
+            profiles.find((p) => p.id.toLowerCase() === want) ??
+            (want === 'wsl' ? profiles.find((p) => p.kind === 'wsl') : undefined) ??
+            (want === 'powershell' ? profiles.find((p) => p.kind === 'windows-powershell') : undefined) ??
+            profiles.find((p) => p.label.toLowerCase() === want);
+          if (!found) return { ok: false, message: `No shell "${a.shell}" here. Shells: ${profiles.map((p) => p.id).join(', ') || 'none'}.` };
+          shell = found.id;
+        }
+        if (!shell) return { ok: false, message: 'No shell is available. Install PowerShell or check Settings.' };
+        addPane(ws, shell, a.direction === 'right' ? 'row' : 'column', pane.id);
+        return { ok: true, message: a.direction === 'right' ? 'Split this pane: new terminal on the right.' : 'Split this pane: new terminal below.' };
+      }
+      case 'task': {
+        if (!s.settings.agentTasks) return { ok: false, message: 'Agent tasks are turned off in SplitNest (Settings > Workspaces).' };
+        const w = s.workspaces.find((x) => x.id === a.workspaceId);
+        if (!w) return { ok: false, message: 'The workspace of this terminal is no longer open.' };
+        if (w.task) return { ok: false, message: 'This terminal is in an agent task. Run it in the workspace the new task should come from.' };
+        if (!isTaskName(a.name.trim())) return { ok: false, message: 'That task name cannot be used: use letters, digits, spaces, dots, dashes or underscores.' };
+        if (anyDialogOpen) return { ok: false, message: 'SplitNest is showing another dialog. Close it, then try again.' };
+        if (s.workspaces.length >= LIMITS.maxWorkspaces) return { ok: false, message: `SplitNest has the most workspaces it supports (${LIMITS.maxWorkspaces}), and each task is one.` };
+        dispatch({ type: 'activateWorkspace', workspaceId: w.id });
+        setTaskPrefill({ workspaceId: w.id, name: a.name.trim(), agent: a.agent });
+        const block = newTaskBlock(trustStates.get(w.id), s.settings.showGitStatus ? (gitStatuses.get(w.id) ?? null) : undefined, w.rootPath);
+        if (block) {
+          setSetupFor(w.id);
+          return { ok: true, message: 'SplitNest needs something first (see the dialog it opened); then the New agent task dialog opens. Nothing starts until you click Create task.' };
+        }
+        setTaskFor(w.id);
+        return { ok: true, message: 'The New agent task dialog is open in SplitNest. Nothing starts until you click Create task there.' };
+      }
+    }
+  };
+  const runCliRef = useRef(runCli);
+  runCliRef.current = runCli;
+  useEffect(() => api.onCliAction((a) => api.cliDone(a.id, runCliRef.current(a))), []);
 
   /**
    * Main creates the worktree and branch; the task then opens as a workspace listed under its parent,
@@ -1677,7 +1745,10 @@ export function App() {
           setSetupFor(null);
           askTrust(id);
         }}
-        onClose={() => setSetupFor(null)}
+        onClose={() => {
+          setSetupFor(null);
+          setTaskPrefill(null);
+        }}
       />
       <NewTaskDialog
         open={!!taskFor}
@@ -1686,8 +1757,12 @@ export function App() {
         profiles={taskShells(discovery?.profiles ?? [], state.workspaces.find((w) => w.id === taskFor)?.rootPath ?? '')}
         wslAvailable={(discovery?.profiles ?? []).some((p) => p.kind === 'wsl')}
         defaultProfileId={state.settings.defaultProfileId ?? discovery?.fallbackProfileId ?? null}
+        prefill={taskPrefill && taskPrefill.workspaceId === taskFor ? taskPrefill : null}
         onCreate={(choice) => (taskFor ? createTask(taskFor, choice) : Promise.resolve(null))}
-        onClose={() => setTaskFor(null)}
+        onClose={() => {
+          setTaskFor(null);
+          setTaskPrefill(null);
+        }}
       />
       {(() => {
         const ws = state.workspaces.find((w) => w.id === finishFor && w.task) ?? null;
