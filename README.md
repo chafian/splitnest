@@ -8,7 +8,7 @@ Open your project folders as workspaces, run real **PowerShell** and **WSL** she
 
 **[⬇ Download for Windows (installer)](https://github.com/chafian/splitnest/releases/latest/download/SplitNest-win32-x64-Setup.exe)** · [Portable ZIP](https://github.com/chafian/splitnest/releases/latest/download/SplitNest-win32-x64-portable.zip) · [All releases](https://github.com/chafian/splitnest/releases) · [splitnest.dev](https://splitnest.dev)
 
-> **Early release (v0.5).** Windows 11 x64. Free and open source (MIT). The installer is **not code signed yet**, so Windows SmartScreen may warn the first time you run it; see [Getting started](#getting-started) and the [code signing policy](CODE_SIGNING.md). Known limitations are listed in [Status and limitations](#status-and-limitations).
+> **Early release (v0.6).** Windows 11 x64. Free and open source (MIT). The installer is **not code signed yet**, so Windows SmartScreen may warn the first time you run it; see [Getting started](#getting-started) and the [code signing policy](CODE_SIGNING.md). Known limitations are listed in [Status and limitations](#status-and-limitations).
 
 ![SplitNest demo: a Claude Code tab turns to "Needs you", an in-app notice opens the tab where Codex finished, and the agent inbox lists every waiting agent](docs/readme/demo.gif)
 
@@ -24,6 +24,7 @@ Open your project folders as workspaces, run real **PowerShell** and **WSL** she
 - **One inbox for every agent.** A bell in the title bar lists every waiting agent across all workspaces; one shortcut jumps to the next.
 - **See what each session costs.** Context use, tokens and the API-equivalent cost of every Claude Code, Codex and Gemini CLI session, right in the pane.
 - **Pick up where you left off.** After a restart, terminals that ran Claude Code, Codex or Gemini CLI offer a **Resume** button for that conversation.
+- **Know where each terminal is.** An info bar above every terminal shows its folder as you `cd`, the Git branch and changes there, and the Node version.
 - **Projects, not windows.** Each folder is a workspace with its own layout. Background sessions keep running, and layouts and folders come back after a restart.
 - **Source Control built in.** Stage, commit, push and pull from a panel next to the terminal, with each file's diff as a tab.
 - **Dev servers one click away.** Ports your terminals listen on show on the workspace; click to open them in the browser.
@@ -61,16 +62,19 @@ A tab running Claude Code, Codex or Gemini CLI shows its session at the top righ
 
 ## Agent tasks
 
-*New agent task* (the branch button on a repository's row, or the command palette) creates a Git worktree next to the repository on a new branch `splitnest/<name>`, opens it as a workspace under the one it came from, and starts Claude Code, Codex or Gemini CLI there. Each agent works in its own folder and branch, so agents never edit the same files, and your own folder, branch and uncommitted changes stay as they are.
+*New agent task* (the branch button on a workspace's row, or the command palette) creates a Git worktree next to the repository on a new branch `splitnest/<name>`, opens it as a workspace under the one it came from, and starts Claude Code, Codex or Gemini CLI there. Each agent works in its own folder and branch, so agents never edit the same files, and your own folder, branch and uncommitted changes stay as they are.
 
 - **Changes panel** (**Ctrl+Shift+G**): docked next to the task's terminal, it lists what the task changed compared with where it left its branch (committed or not, new files included) and updates by itself while the agent works. Each file's changes open as a diff tab beside the terminal.
 - **In the sidebar**, each task is one line with its `+added −removed`.
 - **Finish** commits what is left, merges the task into the branch it came from (checked for conflicts first; a merge that stops is undone at once) and deletes the task's folder and branch. Conflicts are resolved inside the task with *Bring in latest*; *Discard* deletes a task after listing exactly what is lost.
 - **WSL:** for a repository stored inside WSL, tasks use that distribution's own Git and run in WSL.
+- **No repository yet?** *New agent task* is on every workspace. When a task can't start yet it is dimmed, and clicking it says why: the project isn't trusted yet, the folder isn't in a Git repository, or the repository has no commits. *Set up Git here* and *Make a first commit* show exactly what they would do before anything changes: the files in the first commit, the ones left out (names that look like keys or passwords, files over 10 MB, `node_modules`, `dist`, `build`, `.venv`, `__pycache__`; tick a file to include it), the `.gitignore` written when there is none, and your Git name and email. Then `git init` (for a new repository) and one commit, *Initial commit*: no remote is added and nothing is pushed. Not offered for your home folder, the top of a drive, Windows or program folders, network or WSL folders, or more than 5,000 files or 500 MB.
 
 ## Workspaces, splits and tabs
 
 Each project folder is a workspace in the sidebar with its running-shell count. Split any pane left/right or top/bottom, give tabs names such as *Backend* or *Tests*, drag tabs between panes, maximise a pane, or hide both sidebars with focus mode. Short prompts keep long folder paths from wrapping (`PS car-rental>`) without ever rewriting terminal output.
+
+**Info bar** (on by default; *Settings › Appearance › Show info bar*): a thin line above each terminal shows its folder, following `cd` in Windows PowerShell and WSL bash; the Git branch and changed lines there; and in a Node project in PowerShell, the Node version that `node` starts (read from `node.exe`'s file details, never run). Git runs for it only in the repository of a project you trust. From Enter until the next prompt it is dimmed, and the tab's tooltip says *Folder at the last prompt*. Your profile and `.bashrc` aren't changed.
 
 ## File explorer and editor
 
@@ -103,7 +107,7 @@ When a program in a workspace's terminals listens on a port (a dev server on 517
 
 ![The Silver Light theme](docs/readme/light-theme.png)
 
-Five themes: **Graphite** (default), **Silver Light**, **Midnight Blue**, **Ember** and **Lagoon**, or follow Windows light/dark automatically. **Ctrl+Shift+P** opens a command palette for workspaces, shells, settings and agents.
+Five themes: **Graphite** (default), **Silver Light**, **Midnight Blue**, **Ember** and **Lagoon**, or follow Windows light/dark automatically. *Settings › Appearance › Terminal background* adds *Dust*, a faint, still pattern over every terminal in the theme's own colour (off by default, hidden when Windows asks for more contrast). **Ctrl+Shift+P** opens a command palette for workspaces, shells, settings and agents.
 
 ![The command palette filtered to agent commands](docs/readme/palette.png)
 
@@ -181,10 +185,10 @@ Details on restoring, cleanup and troubleshooting are in the [user guide](docs/U
 
 ## Status and limitations
 
-SplitNest is an **early release (v0.5)**. It works for daily use, but it has been tested on few machines so far; please [report problems](https://github.com/chafian/splitnest/issues/new/choose).
+SplitNest is an **early release (v0.6)**. It works for daily use, but it has been tested on few machines so far; please [report problems](https://github.com/chafian/splitnest/issues/new/choose).
 
 - Windows 11 x64 only; builds are **unsigned** (Windows SmartScreen may warn; see the [code signing policy](CODE_SIGNING.md)). Since version 0.2.0 there is an installer with automatic updates; see [CHANGELOG.md](CHANGELOG.md).
-- The displayed directory is where the shell **started**; there is no shell integration that tracks `cd`.
+- **Folder tracking** (the info bar and the tab tooltip following `cd`) works in Windows PowerShell and WSL bash. PowerShell 7 uses the same code but is untested, and if a prompt tool or your `.bashrc` replaces SplitNest's prompt code, the folder isn't followed.
 - Full-screen programs work, but ConPTY repaints them itself, so their screens can leave frames in the scrollback.
 - In WSL tabs, Resume reopens the exact conversation when the terminal started in the workspace folder; otherwise (a terminal started in the Linux home, or an agent known only from its own reports) it opens the agent's own conversation list.
 - Agent tasks get WSL terminals only for repositories stored inside WSL; tasks of a repository on a Windows drive run in PowerShell (Git before 2.48 can't share one worktree between Windows and Linux Git).
