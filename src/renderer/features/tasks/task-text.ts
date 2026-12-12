@@ -98,7 +98,7 @@ export function newTaskBlock(trust: TrustState | undefined, status: GitStatus | 
   if (trust === 'ask' || trust === 'restricted') return 'Trust this project first: SplitNest doesn’t run Git in it until you do.';
   if (status === undefined) return null;
   if (!status) return 'No Git repository with a commit was found here. Click to see why, and to set up Git.';
-  if (status.initial) return 'This repository has no commits yet. A task starts from a commit: click to make the first one.';
+  if (status.initial) return 'This repository has no commits yet. A task starts from a commit: click to see the next step.';
   return null;
 }
 
